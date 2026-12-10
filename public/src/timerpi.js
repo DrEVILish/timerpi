@@ -89,6 +89,30 @@ async function initTheme() {
     // The picker lives in the Change Theme dropdown — close it on pick.
     try { $('#tp-theme-pop')?.hidePopover(); } catch { /* closed */ }
   });
+  const prefBtns = $$('#tp-theme-pop [data-pref-attr]');
+  const syncPrefs = () => {
+    for (const b of prefBtns) {
+      const cur = document.documentElement.getAttribute(b.dataset.prefAttr) || '';
+      const active = cur === (b.dataset.prefVal || '');
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  };
+  for (const b of prefBtns) {
+    b.addEventListener('click', () => {
+      const attr = b.dataset.prefAttr;
+      const key = b.dataset.prefKey;
+      const val = b.dataset.prefVal || '';
+      if (val) document.documentElement.setAttribute(attr, val);
+      else document.documentElement.removeAttribute(attr);
+      try {
+        if (val) localStorage.setItem(key, val);
+        else localStorage.removeItem(key);
+      } catch { /* */ }
+      syncPrefs();
+    });
+  }
+  syncPrefs();
 }
 
 /* --------------------------------------------------------------- clocks -- */

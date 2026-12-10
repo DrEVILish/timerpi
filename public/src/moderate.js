@@ -182,7 +182,7 @@ function airCard(it, targets, opened) {
     ctl.append(el('button', {
       type: 'button', class: 'btn', title: `Take "${q}" off the ${TARGET[t]}`,
       onclick: (e) => { e.currentTarget.disabled = true; act(`/${it.id}/show`, { target: t, on: false }); },
-    }, targets.length > 1 ? `Off ${TARGET[t]}` : 'Take off air'));
+    }, targets.length > 1 ? `Hide from ${TARGET[t]}` : 'Take off air'));
   }
   return el('article', { class: 'card tp-air-card', dataset: { target: targets.join(' '), id: String(it.id) } },
     el('div', { class: 'tp-air-head' },

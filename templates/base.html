@@ -58,6 +58,12 @@
   var defLink = document.getElementById('theme-css-default');
   var def = defLink ? (defLink.href.match(/dist\/([^\/]+)\.css$/) || ['', 'blue-future'])[1] : 'blue-future';
   document.documentElement.setAttribute('data-theme', t);
+  try {
+    var ts = localStorage.getItem('timerpi.textSize');
+    if (ts === 'l' || ts === 'xl') document.documentElement.setAttribute('data-text-size', ts);
+    var ct = localStorage.getItem('timerpi.contrast');
+    if (ct === 'high' || ct === 'more') document.documentElement.setAttribute('data-contrast', ct);
+  } catch (e) { /* */ }
   if (t !== def) {
     document.write('<link rel="stylesheet" href="/ftl/dist/' + encodeURIComponent(t) + '.css" id="theme-css-live">');
   }
@@ -103,10 +109,29 @@
       <span class="tp-wide-only">Page theme</span>
     </button>
     <div class="dropdown" id="tp-theme-pop" popover>
-      <div class="field">
-        <label class="label" for="theme-select">Page theme</label>
-        <select class="select input-sm" id="theme-select"></select>
-        <span class="field-hint">This browser only. Screens keep the theme set on the Screens page.</span>
+      <div class="stack is-gap-s">
+        <div class="field">
+          <label class="label" for="theme-select">Page theme</label>
+          <select class="select input-sm" id="theme-select"></select>
+          <span class="field-hint">This browser only. Screens keep the theme set on the Screens page.</span>
+        </div>
+        <div class="prefs">
+          <div class="prefs-item">
+            <span class="prefs-label">Text size</span>
+            <div class="segmented" role="group" aria-label="Text size">
+              <button type="button" class="segmented-item" data-pref-attr="data-text-size" data-pref-key="timerpi.textSize" data-pref-val="">Default</button>
+              <button type="button" class="segmented-item" data-pref-attr="data-text-size" data-pref-key="timerpi.textSize" data-pref-val="l">Large</button>
+              <button type="button" class="segmented-item" data-pref-attr="data-text-size" data-pref-key="timerpi.textSize" data-pref-val="xl">XL</button>
+            </div>
+          </div>
+          <div class="prefs-item">
+            <span class="prefs-label">Contrast</span>
+            <div class="segmented" role="group" aria-label="Contrast">
+              <button type="button" class="segmented-item" data-pref-attr="data-contrast" data-pref-key="timerpi.contrast" data-pref-val="">Auto</button>
+              <button type="button" class="segmented-item" data-pref-attr="data-contrast" data-pref-key="timerpi.contrast" data-pref-val="high">High</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
     {{end}}
