@@ -1,0 +1,55 @@
+{{- /*
+  frag-dv-chrome — shared chrome for the display-variant boards (Agent J).
+  INTERNAL sub-template: call it as {{template "frag-dv-chrome" .Join}} from
+  any d-* fragment — its DOT is the variant join data (NOT views.PageData;
+  it is never a fragment route or an oob target). Carried by all three
+  variants so the offline strip and message banner stay byte-identical
+  across boards:
+    #tp-offline  CONTRACT offline strip — server renders it hidden; flipped
+                 for the pre-snapshot hole by the variant module, and by
+                 timerpi.js's mesh-aware poll once a snapshot exists (both
+                 write the same class — see (an old handoff note, not kept) §offline).
+                 No aria-hidden: the visible overlay must stay in the a11y
+                 tree (Fix-3 display.html convention).
+    #tp-live-msg CONTRACT message banner — timerpi.js hides/shows + paints
+                 it on every page (renderMessage runs for all pages).
+*/ -}}
+{{define "frag-dv-chrome"}}
+{{template "frag-offline"}}
+
+<div class="tp-stage-message" id="tp-live-msg" hidden><div></div></div>
+
+{{- /* No join card: screens never show the room code or the control-room
+     link (STATUS U5). Operators add screens from the Screens page. */ -}}
+{{end}}
+
+{{- /*
+  frag-offline — the one LINK DOWN overlay (C2 wording), shared by the stage,
+  variant, board and dashboard pages. JS toggles .is-visible on #tp-offline
+  (timerpi.js mesh poll; board.js / the variant module for the pre-snapshot
+  hole). The overlay is our shell; the content is ftl .empty-state.is-offline.
+  No aria-hidden: the visible overlay carries announced content.
+*/ -}}
+{{define "frag-offline"}}
+<div class="tp-offline" id="tp-offline">
+  <div class="empty-state is-offline" role="status">
+    <svg class="icon empty-state-icon" aria-hidden="true"><use href="/ftl/assets/icons/icons.svg#icon-cloud-off"/></svg>
+    <h2 class="empty-state-title">LINK DOWN</h2>
+    <p class="empty-state-hint">Server unreachable — working from the local copy.</p>
+    <p class="empty-state-hint">Reconnects automatically when the link returns.</p>
+  </div>
+</div>
+{{end}}
+
+{{- /*
+  frag-waiting — the orphaned-display waiting room (display, variants,
+  board). Visibility is purely body[data-waiting] (waiting.js applyWaiting).
+  ftl .splash on a black stage; the art is our logo.
+*/ -}}
+{{define "frag-waiting"}}
+<div class="splash is-stage tp-waiting" id="tp-waiting" aria-hidden="true">
+  <div class="splash-art" aria-hidden="true"></div>
+  <p class="splash-title">WAITING FOR CONNECTION…</p>
+  <p class="splash-message">This screen is not in a room yet<span id="tp-waiting-name"></span>. Open your room's Screens page and pick it.</p>
+</div>
+{{end}}

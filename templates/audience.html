@@ -1,0 +1,30 @@
+{{- /*
+  audience.html — GET /a/:code, the phone page (PRODUCT §4.4, A3/A8).
+
+  No login: the room QR leads straight here. The page shows ONLY what the
+  room's moderator has shown to the audience; with nothing on air it waits.
+  Rendering and the live connection live in /src/audience.js.
+  Data: .Show {Code, Title}, .DefaultTheme.
+*/ -}}
+{{define "audience"}}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}">
+<head>
+{{template "head" .}}
+</head>
+<body class="tp-aud" data-page="audience" data-show-code="{{.Show.Code}}">
+<main class="panel tp-aud-card" id="tp-aud-card">
+  <header class="tp-aud-head"><img src="/img/timerpi.svg" alt=""><h1>{{.Show.Title}}</h1></header>
+  <section id="tp-aud-main" aria-live="polite">
+    <div class="empty-state is-loading tp-aud-wait" aria-busy="true">
+      <svg class="icon empty-state-icon" aria-hidden="true"><use href="/ftl/assets/icons/icons.svg#icon-hourglass"/></svg>
+      <span class="empty-state-title">Waiting for the room</span>
+      <span class="empty-state-hint">Keep this page open — questions and polls appear here when the presenter starts them.</span>
+    </div>
+  </section>
+  <footer class="tp-aud-foot"><span class="connection" id="tp-aud-note" data-state="reconnecting" role="status">connecting…</span></footer>
+</main>
+<script type="module" src="{{asset "/src/audience.js"}}"></script>
+</body>
+</html>
+{{end}}

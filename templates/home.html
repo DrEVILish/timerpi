@@ -1,0 +1,99 @@
+{{- /*
+  home.html — GET / (no session needed).
+
+  "Your recent events" (only when this browser has one) with Resume,
+  then three doors:
+    1. Join event   — type the event code → /e/<code> (pick your room)
+    2. Create event — name, supervisor password, optional rooms → the room (one) or SuperOperator
+    3. Open a screen here — opens /d/; capture it from a room's Screens page
+  Owner wording rules (STATUS U19–U23): no "an" on this page.
+
+  Nothing here lists events or rooms: codes are credentials. "Recent" is
+  this browser's own localStorage.
+*/ -}}
+{{define "home"}}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}">
+<head>
+{{template "head" .}}
+</head>
+<body class="app tp-shell" data-page="home">
+<header class="app-bar">
+  <a class="nav-brand tp-brand" href="/" title="TimerPi"><img src="/img/timerpi.svg" alt="TimerPi"></a>
+  <div class="cluster push">
+    <a class="nav-item" href="/d/" target="_blank" rel="opener" data-kiosk title="Turn this or another browser into a screen">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      Open a screen
+    </a>
+  </div>
+</header>
+<aside class="app-rail" aria-hidden="true"></aside>
+<main class="app-main">
+  <div class="tp-page stack is-gap-l">
+    <section class="panel" id="recent-panel" hidden>
+      <div class="panel-header">Your recent events</div>
+      <ul class="list" id="recent-list"></ul>
+    </section>
+
+    <section class="tp-hero stack is-gap-s">
+      <h1 class="tp-hero-title tp-hero-brand"><img src="/img/timerpi.svg" alt="" class="tp-hero-logo">Run your event</h1>
+      <p class="text-muted">Session timers, walk-in signage and live audience polls for every room — from one box on your network.</p>
+    </section>
+
+    <div class="grid" style="--grid-min: 18rem">
+      <section class="panel tp-door" id="door-join">
+        <div class="panel-header">Join event</div>
+        <form id="join-form" class="stack is-gap-s" autocomplete="off">
+          <div class="field">
+            <label class="label" for="join-code">Event code</label>
+            <input class="input input-lg mono tp-code-input" id="join-code" placeholder="XXXX-XXXX"
+                   maxlength="9" spellcheck="false" autocapitalize="characters" required>
+            <span class="field-hint">Moderators and the Event Technician start here. You'll pick your room next.</span>
+          </div>
+          <button class="btn btn-primary tp-btn-lg" type="submit">Continue</button>
+          <p class="field-error" id="join-error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section class="panel tp-door" id="door-create">
+        <div class="panel-header">Create event</div>
+        <form id="create-form" class="stack is-gap-s" autocomplete="off">
+          <div class="field">
+            <label class="label" for="ev-name">Event name</label>
+            <input class="input" id="ev-name" placeholder="Conf 2026" maxlength="80" required>
+          </div>
+          <div class="field">
+            <label class="label" for="ev-pw">Event Technician Password</label>
+            <input class="input" id="ev-pw" type="password" minlength="6" autocomplete="new-password" required>
+            <span class="field-hint">You'll be the Event Technician: full control of every room. Keep this password safe.</span>
+          </div>
+          <div class="field">
+            <label class="label" for="ev-pw2">Repeat password</label>
+            <input class="input" id="ev-pw2" type="password" minlength="6" autocomplete="new-password" required>
+          </div>
+          <div class="field">
+            <span class="label">Rooms <span class="text-muted">(optional)</span></span>
+            <div id="ev-rooms" class="stack is-gap-2xs"></div>
+            <button class="btn btn-sm" type="button" id="ev-add-room">+ Add a room</button>
+            <span class="field-hint">Skip this for a quick timer: you get one room. Add named rooms any time.</span>
+          </div>
+          <button class="btn btn-primary tp-btn-lg" type="submit">Create event</button>
+          <p class="field-error" id="create-error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section class="panel tp-door" id="door-screen">
+        <div class="panel-header">Open a screen here</div>
+        <div class="stack is-gap-s">
+          <p class="text-muted">Then set it up from your room's <strong>Screens</strong> page.</p>
+          <a class="btn btn-secondary tp-btn-lg" href="/d/" target="_blank" rel="opener" data-kiosk>Open a screen</a>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer class="app-status"><span class="text-muted">TimerPi</span></footer>
+<script type="module" src="{{asset "/src/event.js"}}"></script>
+</body>
+</html>
+{{end}}

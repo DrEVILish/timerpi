@@ -1,0 +1,34 @@
+{{- /*
+  display.html — fullscreen TV display (route GET /d/:ident — CODE addressed,
+  agent L scope change). Standalone document (L0 shell: tokens only, no .app
+  chrome) — ExecuteTemplate(w, "display", data).
+  Data: .Show {ID,Title,Code}, .ShowID, .Current, .Next, .Share (CodeFmt), .Hostname.
+*/ -}}
+{{define "display"}}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}"{{if .Rotation}} data-rotate="{{.Rotation}}"{{end}} data-surface="signage" data-motion="always">
+<head>
+{{template "head" .}}
+<style>
+  /* display-only glue that must precede JS */
+</style>
+</head>
+<body class="tp-display" data-page="display" data-show="{{if .Show.Code}}{{.Show.Code}}{{end}}" data-role="display" data-room-prefix="{{.RoomPrefix}}" data-blanked="{{.Show.Blanked}}">
+{{template "frag-display" .}}
+
+{{template "frag-waiting"}}
+<!-- E3: operator blackout — visibility is purely body[data-blanked]. -->
+<div class="splash is-standby tp-blanked" aria-hidden="true">
+  <div class="splash-art"></div>
+  <p class="splash-title">STANDBY</p>
+</div>
+
+{{template "frag-offline"}}
+
+<div class="toast-region" popover="manual" id="toast-region"></div>
+<script src="{{asset "/src/htmax.min.js"}}" defer></script>
+<script type="module" src="{{asset "/src/timerpi.js"}}"></script>
+<script type="module">import { fitWidth } from '{{asset "/src/fit.js"}}'; fitWidth('.tp-display-center .tp-clock');</script>
+</body>
+</html>
+{{end}}

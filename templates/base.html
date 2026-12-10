@@ -1,0 +1,164 @@
+{{- /*
+  base.html — TimerPi shell layout.
+
+  Routes execute the whole template set and call ExecuteTemplate(w, "base", data).
+  The page body is chosen from data.Page → template "page-home" | "page-dashboard".
+  The display page (/d/:ident) is a standalone document: ExecuteTemplate(w, "display", data).
+
+  Data (any missing field may be zero-valued; templates must tolerate it):
+    .Page    string  "home" | "dashboard"   (dispatch key)
+    .Title   string  optional <title> prefix
+    .Nav     string  active nav key: "" | "home" | "cues" | "display"
+    .Role    string  "controls" | "display"
+    .ShowID  int64   dashboard only — INTERNAL (no public links use it)
+    .Show    {ID, Title, Code} — Code is the public address (Agent L)
+    .Peers   int     live connection counter (may be 0 pre-wire)
+*/ -}}
+{{define "head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{{if .Title}}{{.Title}} · {{end}}TimerPi</title>
+<meta name="tp-default-theme" content="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}">
+<link rel="icon" href="/img/favicon.ico" sizes="32x32">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/timerpi-192.png">
+<link rel="stylesheet" id="theme-css-default" href="/ftl/dist/{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}.css">
+<link rel="stylesheet" href="{{asset "/css/timerpi.css"}}">
+<link rel="stylesheet" href="{{asset "/css/app.css"}}">
+<!-- JS/CSS URLs go through the asset template func (views/assets.go): a content-hash path segment busts caches. -->
+<script>
+/* Phones and tablets know which way up they are (STATUS U1, owner
+   2026-10-06): on a touch device with an orientation sensor the screen's
+   "Mounted" rotation is ignored and the page simply follows the device.
+   Kiosk Pis and TVs (touchscreen or not) keep their Mounted setting. */
+(function () {
+  var h = document.documentElement;
+  var ua = navigator.userAgent || '';
+  var mobile = (navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+    (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1); /* iPadOS reports a Mac */
+  /* A touchscreen kiosk (Pi, X11 Chromium) is not handheld: it has no orientation sensor. */
+  var handheld = mobile && (navigator.maxTouchPoints || 0) > 0 && ('orientation' in screen || 'onorientationchange' in window);
+  if (handheld) { h.dataset.deviceOrient = '1'; delete h.dataset.rotate; }
+})();
+</script>
+<script>
+/* Theme bootstrap before first paint: localStorage `timerpi.theme`, else the
+   appliance default (B7 — blue-future is the product default), rendered into
+   html[data-theme] and the default link's href server-side. Only a stored
+   pick that differs from the default loads a second bundle. */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('timerpi.theme'); } catch (e) { /* */ }
+  if (!t) {
+    var m = document.querySelector('meta[name="tp-default-theme"]');
+    if (m) t = m.content.replace(/[^a-z0-9_-]/g, '');
+  }
+  t = t || 'blue-future';
+  var defLink = document.getElementById('theme-css-default');
+  var def = defLink ? (defLink.href.match(/dist\/([^\/]+)\.css$/) || ['', 'blue-future'])[1] : 'blue-future';
+  document.documentElement.setAttribute('data-theme', t);
+  if (t !== def) {
+    document.write('<link rel="stylesheet" href="/ftl/dist/' + encodeURIComponent(t) + '.css" id="theme-css-live">');
+  }
+})();
+</script>
+{{end}}
+
+{{define "appbar"}}
+<header class="app-bar">
+  <a class="nav-brand tp-brand" href="{{if .Event.Code}}/e/{{.Event.Code}}{{else}}/{{end}}" title="Back to the room list">
+    <img src="/img/timerpi.svg" alt="TimerPi">
+  </a>
+  <nav class="nav">
+    <span class="breadcrumbs">
+      {{if .Event.Code}}<a class="breadcrumb-item" href="/e/{{.Event.Code}}" title="All rooms of this event">{{.Event.Name}}</a>{{end}}
+      {{- /* Review N1: with several rooms the room name opens a switcher
+           (ftl .dropdown[popover]) that keeps the view: Run goes to Run,
+           Screens to Screens. timerpi.js adds each room's state on open. */}}
+      {{if gt (len .Event.Rooms) 1}}
+      <button class="btn btn-ghost breadcrumb-item is-current tp-bar-title tp-room-switch" type="button" popovertarget="tp-room-pop" aria-expanded="false" title="Switch room">{{.Show.Title}}<svg class="icon" aria-hidden="true"><use href="/ftl/dist/icons/xbmc.svg#icon-chevron-down"/></svg></button>
+      {{else}}
+      <a class="breadcrumb-item is-current tp-bar-title" href="/c/{{.Show.Code}}" title="This room's dashboard"{{if eq .Page "dashboard"}} aria-current="page"{{end}}>{{.Show.Title}}</a>
+      {{end}}
+    </span>
+    {{if .Event.IsSuper}}<a class="nav-item" href="/e/{{.Event.Code}}/admin">Event Technician</a>{{end}}
+  </nav>
+  {{if gt (len .Event.Rooms) 1}}
+  {{- /* A list of links (Tab moves through them), not an ARIA menu. A room
+       this browser can't moderate links to the event's Rooms page, where
+       it can sign in, instead of a "Moderator access needed" dead end. */}}
+  <nav class="dropdown tp-room-pop" id="tp-room-pop" popover aria-label="Switch room" data-show="{{.Show.Code}}">
+    {{range $i, $r := .Event.Rooms}}<a class="dropdown-item{{if not $r.CanModerate}} tp-rs-locked{{end}}" href="{{if not $r.CanModerate}}/e/{{$.Event.Code}}{{else if eq $.Page "screens"}}/screens/{{$r.Code}}{{else}}/c/{{$r.Code}}{{end}}"{{if $r.Here}} aria-current="page"{{end}} data-room-i="{{$i}}"><span class="tp-rs-name">{{$r.Name}}</span><span class="tp-rs-state">{{if not $r.CanModerate}}Sign in{{end}}</span></a>
+    {{end}}<a class="dropdown-item tp-rs-all" href="/e/{{.Event.Code}}{{if .Event.IsSuper}}/admin{{end}}">{{if .Event.IsSuper}}Event Technician{{else}}All rooms{{end}}</a>
+  </nav>
+  {{end}}
+  {{if or (eq .Page "dashboard") (eq .Page "screens")}}{{/* U34: time of day, top centre */}}<span class="readout readout-sm mono tp-bar-clock" id="tp-tod" title="Time of day">--:--:--</span>{{end}}
+  <div class="cluster push">
+    {{if .Event.IsSuper}}{{/* themes: SuperOperator only (STATUS U28) */}}
+    {{- /* Only this browser's operator pages change (review: "Change Theme"
+         read like a screen theme). Screens pick theirs on the Screens page. */}}
+    <button class="btn btn-sm" type="button" popovertarget="tp-theme-pop" title="Theme of these pages on this browser only. Screens have their own theme." aria-label="Page theme (this browser only)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="9" cy="8" r="1.6"/></svg>
+      <span class="tp-wide-only">Page theme</span>
+    </button>
+    <div class="dropdown" id="tp-theme-pop" popover>
+      <div class="field">
+        <label class="label" for="theme-select">Page theme</label>
+        <select class="select input-sm" id="theme-select"></select>
+        <span class="field-hint">This browser only. Screens keep the theme set on the Screens page.</span>
+      </div>
+    </div>
+    {{end}}
+    {{if .Event.Code}}<form class="tp-nav-form" method="post" action="/e/{{.Event.Code}}/leave"><button class="nav-item btn btn-ghost" type="submit" title="Leave this event on this browser (sign out of its rooms and Event Technician)">Leave<span class="tp-wide-only"> event</span></button></form>{{else}}<form class="tp-nav-form" method="post" action="/logout"><button class="nav-item btn btn-ghost" type="submit" title="Sign out of every room and event on this browser">Sign out</button></form>{{end}}
+  </div>
+</header>
+{{end}}
+
+{{define "appstatus"}}
+{{if eq .Page "home"}}
+<footer class="app-status">
+  <div class="cluster is-gap-s">
+    <span class="text-muted">TimerPi · appliance</span>
+  </div>
+</footer>
+{{else}}
+<footer class="app-status">
+  <div class="cluster is-gap-s">
+    <span class="connection" id="conn-label" data-state="reconnecting" role="status">connecting…</span>
+  </div>
+  <div class="cluster is-gap-s push">
+    <span class="text-muted tp-wide-only">Peers <span class="mono" id="peers-count">1</span></span>
+    <span class="text-muted">Ping <span class="mono" id="conn-ping">—</span></span>
+    {{if .Event.Code}}<span class="text-muted tp-wide-only">Event ID <span class="mono">{{.Event.CodeFmt}}</span></span>{{end}}
+    {{if .Show}}{{if .Show.Title}}<span class="mono text-truncate tp-wide-only">{{.Show.Title}}</span>{{end}}{{end}}
+  </div>
+</footer>
+{{end}}
+{{end}}
+
+{{define "base"}}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}">
+<head>
+{{template "head" .}}
+</head>
+<body class="app" data-page="{{.Page}}" data-show="{{if .Show.Code}}{{.Show.Code}}{{end}}" data-role="{{.Role}}">
+{{template "appbar" .}}
+<aside class="app-rail" aria-hidden="true"></aside>{{/* decorative: themes paint it (lcars…); app.css collapses liquid-glass's */}}
+<main class="app-main">
+{{- /* PSEUDOPATCH (routes agent, see (an old handoff note, not kept)): html/template only
+       accepts CONSTANT template names for {{template}} — the previous
+       {{template (printf "page-%s" .Page) .}} line failed at PARSE time.
+       Same dispatch, constant names: Page ∈ home|dashboard. */ -}}
+{{if eq .Page "screens"}}{{template "page-screens" .}}{{else}}{{template "page-dashboard" .}}{{end}}
+</main>
+{{template "appstatus" .}}
+{{- /* Offline overlay: one shared template (fragments/d-chrome.html). */ -}}
+{{template "frag-offline"}}
+<div class="toast-region" popover="manual" id="toast-region"></div>
+<script src="{{asset "/src/htmax.min.js"}}" defer></script>
+<script type="module" src="{{asset "/src/timerpi.js"}}"></script>
+</body>
+</html>
+{{end}}

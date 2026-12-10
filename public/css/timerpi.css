@@ -1,0 +1,1208 @@
+/* ==========================================================================
+   TimerPi app CSS — layout glue ONLY.
+   All theme look (colors, buttons, panels, readouts, meters, lamps…) comes
+   from ftl-themes v4 classes/tokens (link one dist/<theme>.css).
+   This file is unlayered, so it wins over the theme's `ui` layer wherever it
+   speaks — keep it to layout, states and app-specific widgets.
+   Brand accent is PRIMARY PURPLE #7C3AED (orange banned). Green #22C55E is
+   logo-only artwork, never UI chrome. Never re-point the theme's global
+   --accent from here; this var is scoped to brand elements only.
+   ========================================================================== */
+
+/* Brand accent, scoped: wordmark/hero only (.btn-primary/.btn-go get their
+   own scoped brand rule in the supervisor block at file end). */
+.tp-brand { --accent: #7C3AED; }
+/* Leave event / Sign out are POST forms (no cross-site logout): the form
+   box takes no room in the header row. */
+.tp-nav-form { display: contents; }
+
+/* --------------------------------------------------------------------------
+   Room page (owner 2026-11-12, review R2). One grid:
+     desktop  now band · transport / tabs / work
+     tablet   now band / transport / tabs / work
+     phone    now band / tabs / work / transport (sticky to the bottom)
+   The work area is the tab's panel (Run: running order; Audience: library)
+   beside the "On air now" column, which both tabs share.
+   -------------------------------------------------------------------------- */
+.tp-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "now transport" "tabs tabs" "work work";
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: var(--space-s, .75rem) var(--space-m, 1rem);
+  align-items: center;
+  min-block-size: 100%;
+  --tp-tabs-h: 2.75rem; /* the running order's sticky header sits under the tabs */
+}
+.tp-room > * { min-width: 0; }
+.tp-room > #tp-now { grid-area: now; }
+.tp-room > .tp-room-tabs { grid-area: tabs; }
+.tp-room > .tp-work { grid-area: work; align-self: stretch; }
+.tp-room > .tp-transport-bar { grid-area: transport; align-self: stretch; align-items: center; }
+
+.tp-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+  grid-template-areas: "main side";
+  gap: var(--space-m, 1rem);
+  align-items: start;
+  min-height: 0;
+}
+.tp-work > [data-panel] { grid-area: main; min-width: 0; }
+.tp-work > .tp-side { grid-area: side; min-width: 0; }
+/* The on-air cards stack in the column. */
+.tp-side .tp-onair { grid-template-columns: minmax(0, 1fr); padding: 0; }
+.tp-onair-panel > .panel-header { margin-block-end: var(--space-s, .75rem); }
+
+/* Run puts Messages first (stage talk goes with timing); Audience puts what
+   is on air first. */
+.tp-side { display: flex; flex-direction: column; }
+.tp-work:has(> .tp-runorder:not([hidden])) .tp-side > #messages-panel { order: -1; }
+/* Positioned, so visually-hidden inputs inside (the swatches) stay within
+   their scroller instead of stretching the page. */
+.tp-work > :is(.tp-runorder, .tp-aud-main, .tp-side) { position: relative; }
+
+/* Desktop: the page fits the window. The running order (with the day bar
+   under it) and the On air column each scroll on their own, so the clock
+   and GO never leave the screen. */
+@media (min-width: 1151px) {
+  body.app[data-page="dashboard"] { block-size: 100dvh; }
+  body.app[data-page="dashboard"] > .app-main { min-block-size: 0; overflow: auto; }
+  body.app[data-page="dashboard"] .tp-room { block-size: 100%; }
+  .tp-work { block-size: 100%; }
+  .tp-work > :is(.tp-runorder, .tp-aud-main, .tp-side) { max-block-size: 100%; }
+  .tp-work > .tp-side { overflow-y: auto; }
+  .tp-work > .tp-aud-main { overflow-y: auto; }
+  .tp-runorder { display: flex; flex-direction: column; min-height: 0; }
+  .tp-runorder .tp-cuelist-wrap { flex: 1 1 auto; min-height: 12rem; overflow: auto; }
+}
+/* Tablets: the page scrolls, and the transport becomes a one-row bar
+   stuck to the bottom with the time left in it (as on phones), so GO and
+   the clock never scroll away and the band beside it is never crushed. */
+@media (max-width: 1150px) {
+  .tp-room { grid-template-columns: minmax(0, 1fr); grid-template-areas: "now" "tabs" "work" "transport"; grid-template-rows: auto; }
+  .tp-room > .tp-transport-bar { position: sticky; bottom: 0; z-index: 3; align-self: end; flex-wrap: wrap; }
+  .tp-transport-bar .tp-bar-left { display: block; flex: 1 1 auto; min-inline-size: 0; --countdown-size: 1.9rem; font-size: var(--countdown-size); line-height: 1; white-space: nowrap; }
+  body.app[data-page="dashboard"] > .app-status { position: static; }
+  html:has(body[data-page="dashboard"]) { scroll-padding-block-end: 6rem; }
+  body.app[data-page="dashboard"] .toast-region[popover] { top: auto; bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 1150px) {
+  /* The page scrolls here, so the running order's header sticks under the
+     sticky tabs (UX N8): no inner scroller. */
+  #cuelist.tp-cuelist-wrap { overflow: clip; --sticky-top: var(--tp-tabs-h); }
+}
+/* The running order sizes its columns to the room it gets (the On air
+   column takes a share): a narrower table keeps what you run a room with,
+   and the rest stays in the cue editor (UI B3, UX I6). */
+.tp-runorder { container: tp-run / inline-size; }
+.tp-cuelist-head > .row { align-self: stretch; }
+@container tp-run (max-width: 66rem) {
+  .tp-cuetable :is(.tp-cue-end, .tp-cue-notes, .tp-cue-kind, .tp-cue-atzero) { display: none; }
+  #cuelist tfoot .tp-add-break { display: inline-flex; vertical-align: middle; margin-inline-end: .25rem; padding-inline: .45rem; }
+}
+@container tp-run (max-width: 56rem) {
+  .tp-cuetable .tp-cue-timer { display: none; }
+}
+@container tp-run (max-width: 46rem) {
+  .tp-cuetable :is(.tp-cue-alert1, .tp-cue-alert2) { display: none; }
+}
+/* Narrow tablets and phones: one column; the On air column follows the
+   tab's panel, and leads on the Audience tab (what is live comes first). */
+@media (max-width: 1150px) {
+  .tp-work { grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); }
+}
+/* Narrow tablets and phones: one column. Run: running order, Messages,
+   On air. Audience: On air, the library, then Messages last. */
+@media (max-width: 900px) {
+  .tp-work { display: flex; flex-direction: column; align-items: stretch; }
+  .tp-work > .tp-side { display: contents; }
+  .tp-work > .tp-runorder { order: 1; }
+  .tp-work .tp-side > #messages-panel, .tp-work:has(> .tp-runorder:not([hidden])) .tp-side > #messages-panel { order: 2; }
+  .tp-work .tp-onair-panel { order: 3; }
+  .tp-work:has(> .tp-aud-main:not([hidden])) .tp-onair-panel { order: 0; }
+  .tp-work > .tp-aud-main { order: 1; }
+  .tp-work:has(> .tp-aud-main:not([hidden])) .tp-side > #messages-panel { order: 4; }
+}
+
+/* The now band: the clock on the left; title, meter, adjust and rate
+   beside it (one band on every screen wider than a phone). */
+.tp-now { container-type: inline-size; }
+.tp-now > .panel-header { display: none; } /* the band speaks for itself; its aria-label stays */
+.tp-now > .stack { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "clock title title" "clock meter meter" "clock adjust rate"; column-gap: var(--space-l, 1.5rem); row-gap: var(--space-xs, .5rem); align-items: center; }
+.tp-now > .stack > :first-child { grid-area: title; min-width: 0; }
+.tp-now > .stack > :first-child > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-now > .stack > #tp-clock { grid-area: clock; }
+.tp-now > .stack > .tp-progress { grid-area: meter; }
+.tp-now > .stack > .tp-adjust-row { grid-area: adjust; }
+.tp-now > .stack > .tp-rate { grid-area: rate; min-width: 0; }
+.tp-now > .stack > #tp-clock-status { position: absolute; }
+/* A narrow band (desktop beside the transport, small laptops): adjust and
+   rate take a row each instead of sharing one. */
+@container (max-width: 50rem) {
+  .tp-now > .stack { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "clock title" "clock meter" "clock adjust" "clock rate"; }
+}
+
+.tp-bar-left { display: none; }
+.tp-bar-main, .tp-bar-talk { display: contents; }
+/* Transport: ftl buttons with borders (touch screens get no hover, so the
+   edge is what shows a button). GO is 25% taller than its neighbours. */
+.tp-transport-bar { --tp-tbtn: 2.75rem; justify-content: flex-start; }
+.tp-transport-bar .btn-icon { --btn-icon-size: var(--tp-tbtn); font-size: 1.05rem; }
+.tp-transport-bar #tp-blank { block-size: var(--tp-tbtn); padding-block: 0; }
+.tp-transport-bar .btn-go {
+  block-size: calc(var(--tp-tbtn) * 1.25);
+  padding-block: 0;
+  font-size: 1.35rem;
+  min-inline-size: 6.5rem;
+}
+/* Phones (owner 2026-10-20; UI B1, UX I7): a slim bar sticks to the
+   bottom edge on every tab, in thumb reach all the way down: time left,
+   FLASH, WRAP UP and BLANK on one row, Prev · GO · Pause · Next on the
+   other. The page footer scrolls with the page here, so nothing covers the
+   bar, and scrolling to a field keeps it clear of the bar (scroll-padding). */
+@media (max-width: 600px) {
+  .tp-room { grid-template-areas: "now" "tabs" "work" "transport"; }
+  .tp-room > .tp-transport-bar {
+    position: sticky; bottom: 0; z-index: 3; align-self: end;
+    --tp-tbtn: 2.75rem;
+    display: flex; flex-direction: column; align-items: stretch;
+    gap: var(--space-xs, .5rem); padding-block: var(--space-xs, .5rem);
+  }
+  .tp-transport-bar .tp-bar-talk { display: flex; order: -1; align-items: center; gap: var(--space-xs, .5rem); }
+  .tp-transport-bar .tp-bar-main { display: grid; grid-template-columns: var(--tp-tbtn) minmax(0, 1fr) var(--tp-tbtn) var(--tp-tbtn); gap: var(--space-xs, .5rem); }
+  .tp-transport-bar .tp-bar-left { display: block; flex: 1 1 auto; min-inline-size: 0; --countdown-size: 1.7rem; font-size: var(--countdown-size); line-height: 1; white-space: nowrap; }
+  .tp-transport-bar [data-cmd="go"] { block-size: var(--tp-tbtn); min-inline-size: 0; font-size: 1.2rem; }
+  /* The now band: title and speaker on one line each, the clock beside the
+     meter and rate, adjust under them, so 4–5 rows show on load. */
+  .tp-now > .stack { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "title title" "clock meter" "clock rate" "adjust adjust"; column-gap: var(--space-s, .75rem); row-gap: var(--space-2xs, .3rem); }
+  .tp-now > .stack > .tp-rate > .label { display: none; }
+  .tp-now > .stack > .tp-adjust-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  /* Long titles take two lines at most in the running order. */
+  #cuelist tbody .tp-cue-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .tp-transport-bar .tp-bar-talk > .btn { display: inline-flex; flex: none; inline-size: auto; min-inline-size: 0; padding-inline: .55rem; justify-content: center; block-size: var(--tp-tbtn); }
+  body.app[data-page="dashboard"] > .app-status { position: static; }
+  html:has(body[data-page="dashboard"]) { scroll-padding-block-end: 8rem; }
+  /* The running order keeps what you run a room with; timer, alerts and
+     notes stay in the cue editor (the row's ⋯ → All details). */
+  .tp-cuetable :is(.tp-cue-kind, .tp-cue-who, .tp-cue-end, .tp-cue-timer, .tp-cue-atzero, .tp-cue-alert1, .tp-cue-alert2, .tp-cue-notes) { display: none; }
+  #cuelist .tp-cuetable .tp-cue-title { min-width: 0; }
+  .tp-cuetable :is(th, td) { padding-inline: .2rem; }
+  #cuelist tfoot .tp-cue-pos > span { display: none; }
+  #cuelist tfoot .tp-cue-title > .input { field-sizing: fixed; min-inline-size: 0; } /* the column sets its width (UI #5) */
+  /* Toasts sit at the bottom, just above the sticky transport, clear of
+     the sticky tabs (UI #10). */
+  body.app[data-page="dashboard"] .toast-region[popover] { top: auto; bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px)); }
+  /* The # cell is the drag handle on phones (with the ftl grip glyph);
+     the handle column goes, so #, title, duration, start, GO and ⋯ fit. */
+  .tp-cuetable .drag-handle { display: none; }
+  .tp-cuetable tbody .tp-cue-pos::before { content: var(--drag-handle-glyph, "\283F") / ""; margin-inline-end: .2rem; color: var(--muted); }
+}
+/* Touch screens and phones keep Go and ⋯ per row (UI #15); the editor
+   opens from the menu. */
+@media (pointer: coarse), (max-width: 600px) {
+  .tp-cuetable .tp-cue-rowbtns [data-insp] { display: none; }
+}
+/* Where the Type column is hidden, the add row's Break toggle stands in
+   for it (UX N5; shown by the container rules above and on phones). */
+.tp-add-break { display: none; }
+@media (max-width: 600px) {
+  #cuelist tfoot .tp-add-break { display: inline-flex; vertical-align: middle; margin-inline-end: .25rem; padding-inline: .45rem; }
+}
+.tp-msg-send > .input { flex: 1 1 auto; min-width: 0; }
+
+/* Review N1: the room switcher. The room name is a button in the
+   breadcrumbs (it keeps the breadcrumb's look, plus a chevron); the menu
+   lists each room with its state on the right. */
+.app-bar .breadcrumbs .tp-room-switch { display: inline-flex; align-items: center; flex-wrap: nowrap; white-space: nowrap; gap: .3em; font-size: inherit; }
+.tp-room-switch .icon { flex: none; inline-size: .9em; block-size: .9em; }
+.tp-room-pop { min-inline-size: 16rem; }
+.tp-room-pop .dropdown-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-m, 1rem); }
+.tp-room-pop .dropdown-item[aria-current] .tp-rs-name { font-weight: 700; }
+.tp-room-pop .tp-rs-locked .tp-rs-state { color: var(--muted); }
+.tp-room-pop .tp-rs-state { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tp-room-pop .tp-rs-all { border-block-start: 1px solid var(--hairline, var(--border)); }
+/* One page width (review #6): the Screens page uses the room page's full
+   width instead of a centred column. */
+#tp-screens-page.tp-page { max-width: none; padding-inline: 0; padding-block-start: var(--space-m, 1rem); }
+
+/* U34: the time of day sits at the top centre of the header bar. */
+/* When the bar is crowded (a long nav: weyland-yutani's tracked caps,
+   narrow windows) timerpi.js sets .tp-bar-crowded and the clock joins the
+   flow, centred in the free space, instead of covering the nav. */
+.app-bar { position: relative; }
+.tp-bar-clock { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.tp-bar-crowded .tp-bar-clock { position: static; transform: none; margin-inline: auto; }
+@media (max-width: 1200px) {
+  .tp-bar-clock { position: static; transform: none; margin-inline: auto; }
+}
+/* Its own plate: bar art (hot-wheels' flame) sits behind it. */
+.app-bar .tp-bar-clock { background: var(--readout-bg, var(--surface)); padding-inline: .45em; border-radius: var(--radius, 4px); }
+
+/* --------------------------------------------------------------------------
+   Clocks. Base look is .readout from the theme; this only sizes and states.
+   States are driven by JS via [data-state]:
+     idle | armed | running | paused | held | overtime | alert1 | alert2
+   Colors: theme state tokens, overridable per-cue via --clock-alert1/-alert2
+   (JS copies cue.alertColor1/2 onto them).
+   -------------------------------------------------------------------------- */
+.tp-clock {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  line-height: 1;
+  letter-spacing: .02em;
+}
+.tp-clock[data-state="idle"],
+.tp-clock[data-state="armed"] { color: var(--muted, inherit); }
+.tp-clock[data-state="paused"] { color: var(--warning-text, var(--warning, inherit)); }
+.tp-clock[data-state="held"] { color: var(--muted, inherit); }
+.tp-clock[data-state="overtime"],
+.tp-clock[data-state="alert2"] { color: var(--clock-alert2, var(--danger-text, var(--danger))); }
+.tp-clock[data-state="alert1"] { color: var(--clock-alert1, var(--warning-text, var(--warning))); }
+
+.tp-clock-xl { font-size: clamp(4rem, 13vw, 13rem); font-weight: 700; }
+
+/* The now band's clock: as big as the band allows without wrapping (the
+   band is a size container, so it scales with the band, not the window). */
+.tp-now .countdown-xl {
+  --countdown-xl-size: min(clamp(3.2rem, 9vh, 6rem), 22cqi);
+  white-space: nowrap;
+  max-width: 100%;
+  min-block-size: 1em;
+  min-inline-size: 3em; /* the band keeps its shape while nothing is on the clock */
+}
+@media (max-width: 600px) {
+  .tp-now .countdown-xl { --countdown-xl-size: 2.6rem; }
+}
+
+@keyframes tp-overtime-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .72; }
+}
+.tp-clock[data-state="overtime"],
+.tp-clock[data-state="alert2"] { animation: tp-overtime-pulse 1s steps(2, jump-none) infinite; }
+[data-motion="reduced"] .tp-clock[data-state="overtime"],
+[data-motion="reduced"] .tp-clock[data-state="alert2"] { animation: none; }
+
+/* Progress meter for the active cue: JS drives --meter-level */
+.tp-progress { width: 100%; }
+.tp-progress-meter { --meter-level: 0%; width: 100%; }
+/* --- C2 drill findings: honest idle rail + offline render parity ---------- *
+ * The idle clock's --:-- placeholder at rail scale rendered as four pale
+ * blocks; idle now paints BLANK (LED-dark kiosk convention — JS sends ''
+ * when nothing is armed) so "nothing on the clock" can't read as a glitch,
+ * and the meter parks while no cue exists (the ADJUST row already disables).
+ * And the day bar moved under the running order: two-line compact header
+ * (title/badges + filter/undo, then the add form), bar block styled as a
+ * quiet summary strip separated by a hairline. */
+.tp-clock[data-state="idle"] { min-height: 1.1em; text-shadow: none; }
+.countdown[data-state="idle"] { --countdown-glow: none; }
+#tp-now.tp-idle-cue .tp-progress-meter { display: none; }
+
+/* C2 layout: RUNNING ORDER header, now two compact rows. */
+.tp-cuelist-head { display: flex; flex-direction: column; gap: .5rem; }
+.tp-cuelist-title { font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+
+/* C2 layout: the day-bar block rides inside the running-order panel under
+   the cue list — a quiet summary strip with a hairline top rule, never a
+   full-width orphan row below the grid. */
+.tp-daybar-block { border-top: 1px solid var(--hairline); padding: .55rem .75rem .75rem; }
+.tp-daybar-block > .row { flex-wrap: wrap; }
+.tp-daybar-block > .row > :is(.label, #tp-day-start) { white-space: nowrap; }
+
+/* Mobile tile editor (NOTES-board §5.3): the pointer grid is absolute-able
+   on desks, not on phones — under 760 px, while editing, #b-editor lists
+   tiles with X/Y/W/H steppers (revert-on-overlap, same autosave). */
+.b-list-editor { display: none; }
+@media (max-width: 760px) {
+  body[data-editing] .b-list-editor { display: flex; flex-direction: column; gap: .5rem; }
+}
+.b-ed-row {
+  display: flex;
+  align-items: center;
+  gap: .4rem .75rem;
+  flex-wrap: wrap; /* name, then X/Y/W/H steppers two by two, then settings/remove */
+}
+.b-ed-row > .b-ed-name { flex: 1 0 100%; }
+.b-ed-grp { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.b-ed-grp .b-ed-val { min-inline-size: 2ch; text-align: center; }
+/* The canvas first, the tile list under it (the page scrolls). */
+body[data-editing] .b-list-editor { order: 1; }
+.b-ed-name { flex: 1 1 auto; min-width: 4rem; text-transform: uppercase; letter-spacing: .04em; font-size: .8em; }
+.b-ed-val { min-inline-size: 2ch; text-align: center; }
+
+/* Core ships .input as display:block; width:100% (built for stacked .field
+   rows) — inside the compact header clusters the operator form must stay on
+   ONE line (label + duration + Add; day time + Save), or it re-stacks and
+   the header eats three rows. */
+.tp-daybar-block #tp-day-start-form { flex-wrap: nowrap; }
+.tp-cuelist-head form[data-cmd="cueAdd"] { flex-wrap: wrap; }
+.tp-cuelist-head form[data-cmd="cueAdd"],
+.tp-daybar-block #tp-day-start-form {
+  align-items: center;
+}
+.tp-cuelist-head form[data-cmd="cueAdd"] .input,
+.tp-daybar-block #tp-day-start-form .input {
+  width: auto;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.tp-cuelist-head form[data-cmd="cueAdd"] .input:not(.mono) {
+  flex: 1 1 14rem;
+  max-inline-size: 24rem;
+}
+
+
+/* --------------------------------------------------------------------------
+   Cue list rows
+   -------------------------------------------------------------------------- */
+.tp-cue-pos { opacity: .75; font-variant-numeric: tabular-nums; }
+.tp-cue-dur, .tp-cue-start, .tp-cue-end { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tp-cue-label { font-weight: 600; }
+td.tp-cue-notes { color: var(--muted); font-size: .85em; }
+.tp-cue-rowbtns { white-space: nowrap; }
+
+/* Row states are ftl's (tables.md): tr.is-active + aria-current="time",
+   tr.is-past, tr.is-next; timerpi.js toggles them. */
+
+
+/* --------------------------------------------------------------------------
+   Messages panel & stage overlay
+   -------------------------------------------------------------------------- */
+/* Cue-list empty states + message overlay live in their fragments; row
+   paint for the running cue comes from core tr.is-active (toggled alongside
+   tp-row-active by timerpi.js — REVIEW-2 R2). */
+.tp-stage-message {
+  position: absolute; inset-inline: 0;
+  bottom: max(12vh, env(safe-area-inset-bottom, 0px));
+  display: flex; justify-content: center; padding-inline: 4vw;
+  pointer-events: none; z-index: 5;
+}
+.tp-stage-message > div {
+  max-width: 90vw;
+  font-size: clamp(1.6rem, 4.5vw, 4rem);
+  font-weight: 800; text-align: center;
+  padding: .5em 1em;
+  border-radius: var(--radius, .5rem);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border: 2px solid var(--warning, currentColor);
+  color: var(--text);
+}
+
+/* --------------------------------------------------------------------------
+   Display page (fullscreen TV). L0 shell: tokens only, no .app shell.
+   1080p50-safe: no scrollbars, fixed viewport blocks.
+   -------------------------------------------------------------------------- */
+body.tp-display {
+  height: 100dvh;
+  overflow: hidden;
+  cursor: default;
+}
+body.tp-hide-cursor,
+body.tp-hide-cursor * { cursor: none !important; }
+
+.tp-display-stage {
+  position: fixed; inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr); /* content never widens the page (fit.js measures this) */
+  padding: max(2.2vh, env(safe-area-inset-top, 0px)) max(3vw, env(safe-area-inset-right, 0px))
+           max(2.2vh, env(safe-area-inset-bottom, 0px)) max(3vw, env(safe-area-inset-left, 0px));
+  gap: 1.2vh;
+  background: var(--bg);
+  color: var(--text);
+}
+.tp-display-top { display: flex; align-items: center; gap: 1rem; min-height: 0; }
+.tp-display-top .tp-display-label {
+  font-size: clamp(1.6rem, 4.2vh, 4rem); font-weight: 700;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tp-display-center {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 0;
+}
+/* Height-bound here; fit.js shrinks it by width so a phone or a long
+   H:MM:SS never overflows (E2E #21). */
+.tp-display-center .tp-clock { font-size: calc(clamp(3rem, 34vh, 26rem) * var(--tp-fit, 1)); white-space: nowrap; }
+.tp-display-top .tp-brand { flex: none; display: flex; }
+.tp-display-top .tp-brand img { height: clamp(1.6rem, 4.2vh, 4rem); width: auto; }
+.tp-display-next {
+  display: flex; align-items: baseline; gap: 2vw;
+  font-size: clamp(1.2rem, 3.4vh, 2.6rem);
+  color: var(--muted);
+}
+.tp-display-next strong { color: var(--text); font-weight: 700; }
+.tp-display-speaker { font-size: clamp(1rem, 2.6vh, 2rem); color: var(--muted); }
+.tp-display-status {
+  display: flex; align-items: center; gap: 1rem;
+  font-size: clamp(.8rem, 1.6vh, 1.1rem);
+  color: var(--muted);
+  opacity: .8;
+}
+
+/* Alert state paints the whole stage edge so it reads at TV distance */
+.tp-display-stage[data-state="alert1"] { box-shadow: inset 0 0 0 .45vmin var(--clock-alert1, var(--warning)); }
+.tp-display-stage[data-state="alert2"] { box-shadow: inset 0 0 0 .7vmin var(--clock-alert2, var(--danger)); }
+.tp-display-stage[data-state="overtime"] { box-shadow: inset 0 0 0 .7vmin var(--danger); }
+
+/* Offline overlay shell (frag-offline): ftl has no full-screen wrapper for
+   .empty-state, so the scrim + centring is ours; the content is
+   .empty-state.is-offline. */
+.tp-offline {
+  position: fixed; inset: 0; z-index: 40;
+  display: none; place-items: center;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+.tp-offline.is-visible { display: grid; }
+.tp-offline .empty-state-title { font-size: clamp(2rem, 6vh, 4rem); }
+
+/* F3: identical output at 720p/1080p/4K — on display pages the ROOT rem
+   rides the viewport height (1.5vh ≈ 16px at 1080p), so every rem-based
+   floor, cap, gap, track and tile scales with output size while the vh/vw
+   middle terms keep their tuned ratios. Operator pages (.app) keep the OS
+   root size (readability + 44px touch floors). Without :has support the
+   rule simply doesn't apply (previous fixed-root behavior). Hairline
+   1–3px strokes stay device pixels everywhere by design. */
+html:has(body.tp-display) { font-size: max(1.5vh, 11px); } /* floor: a phone held landscape kept 5–7 px text (E2E) */
+
+/* E3 blackout overlay: shown purely by the body flag (server-rendered AND
+   JS-repainted on every snapshot adopt, so it survives oob swaps and works
+   with zero JS past first paint). Pure black + dim logo + STANDBY. */
+/* The overlay is ftl's operator blackout, .splash.is-standby. */
+.tp-blanked { position: fixed; inset: 0; z-index: 60; display: none; }
+body[data-blanked="true"] .tp-blanked { display: flex; }
+
+/* E3: blackout toggle pressed = displays are dark right now. */
+#tp-blank[aria-pressed="true"] { outline: 3px solid var(--danger, #ff4444); outline-offset: 3px; }
+
+
+/* --------------------------------------------------------------------------
+   Misc glue
+   -------------------------------------------------------------------------- */
+/* htmx request feedback on buttons/panels is themed by core (.htmx-request);
+   nothing to fork — this only keeps swap-in fragments from jumping. */
+.tp-fragment { min-height: 2.5rem; }
+/* htmx swap settling feedback on the cue-list wrap (core owns the
+   .htmx-request state paint — not re-declared here). */
+.tp-cuelist-wrap.htmx-settling { opacity: .6; }
+
+/* Transport keyboard hint chips */
+
+/* Rate control row */
+.tp-rate { display: flex; align-items: center; gap: .6rem; }
+.tp-rate .readout { min-width: 3.2em; text-align: end; }
+
+/* Print: the dashboard is not paper material, but keep the cue list useful */
+@media print {
+  .app-rail, .timeline-bar, .tp-cue-rowbtns, .tp-transport-bar, .tp-side { display: none !important; }
+  .tp-room, .tp-work { display: block; }
+}
+
+/* ==========================================================================
+   Fix-3 additions (REVIEW-2 follow-up, 2026-10-03) — APPENDED, ADDITIVE ONLY.
+   Naming convention adopted for later agents:
+     * every new app glue class/app widget lives in the existing `tp-` namespace;
+     * each Fix-3 selector carries a `Fix-3:` comment and cites its review id;
+     * no theme-owned (dist/) rule is re-declared — overrides only target
+       timerpi.css's own app classes (`tp-*`) or app-owned elements;
+     * reduced-motion is a single `@media (prefers-reduced-motion: reduce)`
+       block at the end of this file; whoever adds an animation appends the
+       selector INTO that block rather than making a new one.
+   ========================================================================== */
+
+
+/* --------------------------------------------------------------------------
+   Fix-3[O4]: HELD vs IDLE distinction. Engine already emits all eight states
+   (engine.js:96–111, data-state on .tp-clock/.tp-display-stage/#tp-now;
+   chip text wired in timerpi.js: 'held' → HELD vs 'idle' → READY) — this is
+   paint only, no new toggle class needed; [data-state="held"] IS the toggle.
+   Same mouth for the chip/labels so a held exhausted cue cannot read as
+   "idle --:--" at TV distance, but stays STILL (overtime/alert2 pulse is not
+   inherited).
+   Later declaration wins the earlier .tp-clock[data-state="held"] muted rule
+   in the base block above (same specificity, source order decides).
+   -------------------------------------------------------------------------- */
+.tp-clock[data-state="held"] { color: var(--warning-text, var(--warning, inherit)); }
+.tp-display-stage[data-state="held"],
+.tp-display-stage[data-state="paused"] {
+  box-shadow: inset 0 0 0 .3vmin var(--warning);
+}
+
+/* --------------------------------------------------------------------------
+   Fix-3[O3]: display status line ≥3:1 against theme tokens. The base
+   .tp-display-status rule is app-owned glue (timerpi.css:212), NOT a
+   theme-owned rule — we restate our own glue here rather than editing it in
+   place so the Fix-1 diff stays clean. Rationale: --muted is only certified
+   4.5:1 on --surface; this line sits on --bg and carries the join credential
+   (session code), so opacity multiplication and the .8 shrink are dropped and
+   the mono credential bumps to --text.
+   -------------------------------------------------------------------------- */
+.tp-display-status {
+  opacity: 1;
+  font-size: clamp(1rem, 2vh, 1.4rem);
+  font-weight: 600;
+}
+.tp-display-status .mono { color: var(--text); }
+
+/* Screens always animate; phones honour their OS motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="always"]) .tp-clock[data-state="overtime"],
+  html:not([data-motion="always"]) .tp-clock[data-state="alert2"] {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   Agent N display board (customizable ?view=board) — APPENDED, ADDITIVE ONLY.
+   12-column grid of b-widget tiles. Brand: purple #7C3AED accents only
+   (toolbar trigger + active-tile edge); green stays logo-only, orange banned.
+   ff-warning/ff-critical state colors appear ONLY inside countdown/message
+   semantics (data-state alert/overtime paints), never as chrome.
+   Naming: everything lives in the `b-` namespace (no tp-* collisions).
+   Locked boards (no [data-editing]) show zero compose chrome.
+   ========================================================================== */
+
+.b-board { overflow: auto; }
+
+.b-topbar {
+  display: flex; align-items: center; gap: .8rem;
+  padding: .5rem 1rem;
+  font-weight: 700;
+}
+.b-topbar .b-topbar-show { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-topbar .b-topbar-board {
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* 12-column grid; rows are 4.5rem tracks (tiles span rows via inline style). */
+.b-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 4.5rem;
+  gap: .6rem;
+  padding: .6rem 1rem 6rem;
+  min-height: 0;
+}
+
+/* Tiles are ftl .panel (blue-future's corner brackets); this only clips. */
+.b-widget {
+  position: relative;
+  min-width: 0; min-height: 0;
+  overflow: hidden;
+  padding: .5rem .7rem;
+}
+.b-widget[hidden] { display: none; } /* board.js absorb: a neighbour takes its room */
+.b-widget .b-w-body {
+  height: 100%;
+  display: flex; flex-direction: column; justify-content: center;
+  gap: .2rem; min-height: 0;
+}
+
+/* Tile typography */
+.b-cd-label { color: var(--muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-cue-label { font-size: clamp(1.2rem, 3.4vh, 2.4rem); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-speaker { font-size: clamp(1rem, 2.6vh, 1.8rem); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: .4em; }
+.b-speaker .icon { flex: none; width: .9em; height: .9em; color: var(--muted); }
+/* Labels recede (blue-future: dim, tracked, uppercase); cyan is for live data. */
+.b-eyebrow { font-size: .8rem; letter-spacing: .2em; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+.b-next-label { font-size: clamp(1.2rem, 3.4vh, 2.4rem); font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-next-meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+.b-wall { font-size: clamp(1.6rem, 4.5vh, 3.2rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+.b-show-title { font-size: clamp(1.1rem, 3vh, 2rem); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* E2: static free-text tile — wraps (unlike the single-line title), so
+   welcome/sponsor/Wi-Fi lines read on lobby boards at any tile size. */
+.b-notice { font-size: clamp(1rem, 2.6vh, 1.8rem); font-weight: 600; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.b-rate { font-size: clamp(1.2rem, 3.4vh, 2.4rem); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* The countdown is ftl .countdown[data-state] (states, pause glyph, "+",
+   pulse, glow in the state colour). Server-rendered engine states that ftl
+   has no name for read like their ftl twin until board.js maps them. */
+.b-clock.countdown { flex-wrap: nowrap; gap: .04em; align-items: baseline; }
+.b-clock.countdown:is([data-state="idle"], [data-state="blank"]) { --countdown-fg: var(--muted); --countdown-glow: none; }
+
+/* Progress bars: cue = ftl .progress, day = ftl .gauge-linear > .meter
+   (one accent fill, not the level meter's traffic-light bands). */
+.b-bar-label { color: var(--muted); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-w-dayprogress { --meter-low: var(--accent); --meter-mid: var(--accent); --meter-high: var(--accent); }
+
+/* Message tiles: ftl .lower-third bands stacked in the tile (the band's
+   paint is ftl's: leading edge in the operator's colour, bold text). */
+.b-w-messages .lower-third { position: static; flex-direction: column; justify-content: center; gap: .5rem; padding: 0; height: 100%; min-height: 0; overflow: hidden; }
+.b-w-messages .lower-third > .b-msg { max-inline-size: 100%; }
+/* No messages: no band (an empty band with a lit edge reads as live, review2 N6); the editor shows a quiet hint. */
+.b-w-messages .lower-third:empty, .b-w-messages .lower-third:not(:empty) + .b-msg-hint { display: none; }
+
+/* Schedules are ftl .schedule-list; rows on a TV are not tap targets. */
+.b-board .schedule-list { --tap-min: 0px; min-height: 0; overflow: hidden; }
+.b-board .schedule-item { flex-shrink: 0; } /* a row never squashes: it shows whole or hides */
+.b-board .schedule-item[hidden] { display: none; } /* rows that don't fit whole (board.js fitRows) */
+.b-board .schedule-item > .schedule { --schedule-font-size: 1em; }
+
+/* Screen-side join card (d-chrome pattern, b- namespace). */
+.b-join-card {
+  position: fixed;
+  inset-block-end: max(1rem, env(safe-area-inset-bottom, 0px));
+  inset-inline-end: max(1rem, env(safe-area-inset-right, 0px));
+  display: grid; justify-items: center; gap: .3rem;
+  padding: .6rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, .5rem);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--muted); font-size: .82rem; line-height: 1.25;
+  text-decoration: none; text-align: center; z-index: 5;
+}
+.b-join-card img { width: 4.5rem; height: auto; image-rendering: pixelated; }
+.b-join-card .mono { color: var(--text); }
+
+/* ---- Compose chrome (visible ONLY while editing) ---- */
+.b-toolbar {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .4rem 1rem;
+  border-block-end: 1px solid var(--border, transparent);
+}
+.b-toolbar .b-board-name { font-weight: 800; }
+.b-toolbar .b-boards-label { color: var(--muted); font-size: .85rem; }
+.b-toolbar .b-save-state { color: var(--muted); font-size: .85rem; }
+.b-palette {
+  display: flex; align-items: flex-start; gap: .6rem 1.5rem; flex-wrap: wrap;
+  padding: .4rem 1rem;
+  border-block-end: 1px solid var(--border, transparent);
+}
+.b-palette .b-palette-title { font-weight: 700; }
+.b-palette-list { display: flex; gap: .35rem; flex-wrap: wrap; }
+.b-settings {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .4rem 1rem;
+  border-block-end: 1px solid var(--border, transparent);
+}
+.b-settings label { display: flex; align-items: center; gap: .4em; }
+
+/* Per-tile edit affordances: hidden unless body[data-editing]. */
+.b-w-chrome { display: none; }
+.b-w-resize { display: none; }
+body[data-editing] .b-w-chrome {
+  display: flex; align-items: center; gap: .4rem;
+  cursor: grab; touch-action: none; user-select: none;
+  color: var(--muted); font-size: .78rem;
+}
+body[data-editing] .b-w-chrome:active { cursor: grabbing; }
+body[data-editing] .b-w-chrome .b-w-title { font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+/* Buttons (ftl .btn-icon.is-clear / .btn-close) cluster at the right of
+   the tile's bar; the title takes the rest. */
+body[data-editing] .b-w-chrome .b-w-title { margin-inline-end: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Edit-mode visuals are ftl's .dashboard.is-editing (board.js toggles the
+   classes while editing); the grid keeps our fixed 12-column template and
+   each tile its inline grid-column/grid-row. */
+body[data-editing] .b-grid { --dashboard-cols: 12; --dashboard-row-min: 0px; }
+body[data-editing] .b-w-grip { font-size: 1.1em; color: var(--accent); letter-spacing: -.1em; }
+/* In the Screens page editor the modal owns Done and the layout choice. */
+body[data-compose] #b-edit-toggle, body[data-compose] #b-boards,
+body[data-compose] .b-boards-label, body[data-compose] #b-new,
+/* ...and names the layout and says that changes save (review I11), so the
+   frame drops its own bar, badge, name and note. */
+body[data-compose] .b-topbar, body[data-compose] #b-edit-badge,
+body[data-compose] .b-board-name, body[data-compose] .b-edit-note { display: none !important; }
+/* The resize hit area sits over ftl's drawn corner (.widget::after). */
+body[data-editing] .b-w-resize {
+  display: block;
+  position: absolute; inset-block-end: 0; inset-inline-end: 0; z-index: 2;
+  inline-size: 1.6rem; block-size: 1.6rem;
+  cursor: nwse-resize; touch-action: none;
+}
+body[data-editing] .b-grid { padding-block-end: 10rem; }
+
+/* Compose chrome never prints; boards print as pure display. */
+@media print {
+  .b-toolbar, .b-palette, .b-settings, .b-w-chrome, .b-w-resize,
+  .b-join-card, .tp-offline { display: none !important; }
+}
+
+/* ==========================================================================
+   SUPERVISOR coherence pass (2026-10-03) — APPENDED, ADDITIVE + OVERRIDES.
+   Rules live in existing namespaces (tp-*, b-*); each cites its reason.
+   Later agents: this block is the visual coherence authority — shell/chrome
+   unification, TV minimums, edit-mode safety. Do not restyle beneath it;
+   extend it.
+   Coherence rules established here (obey them):
+     C1. One loud thing: GO. Only .btn-primary/.btn-go carry brand purple.
+     C2. One offline voice: every LINK DOWN strip reads "Server unreachable —
+         working from the local copy." + "Reconnects automatically when the
+         link returns." (base / display / d-chrome / b-chrome).
+     C3. One link language on screens: LINK LIVE (lit) / LINK DOWN (danger)
+         chips — .tp-dv-link on variant boards, #b-link on custom boards.
+     C4. One join-card pattern: mini QR + <host>.local + self URL +
+         "Control room: /c/<code>". QRs on compose (?edit=1) URLs are
+         rewritten client-side to the locked board (board.js lockJoinCard).
+     C5. TV minimums (conservative — bigger wins): stage clock ≥26vh,
+         cue label ≥5vh, NEXT ≥2.6vh, status/join credential ≥2.2vh,
+         4vh/4vw safe-area inset, no-scroll 100dvh, long labels ellipsis.
+     C6. Operator voice, no dev jargon: titles/hints name the action
+         ("Reorder with the ▲ ▼ buttons", never "(v1: …)").
+     C7. Touch: compose controls ≥44px on coarse pointers; edit chrome never
+         prints; ?edit=1 renders an EDIT MODE badge + live note and stays
+         locked until "Edit layout" is pressed.
+   ========================================================================== */
+
+/* Primary buttons and GO take the theme's own primary (owner 2026-10-20:
+   each theme renders as its source; brand purple stays in the logo). */
+
+/* --------------------------------------------------------------------------
+   Supervisor[C5]: TV legibility minimums per docs/TIMERPI-THEME-SPEC.md.
+   .tp-display-center clock already 34vh (≥26vh, covers the ≥30vh alarm
+   minimum); NEXT already 3.4vh (≥2.6vh). Fixed here: safe-area inset to the
+   4vh/4vw spec floor (was 2.2vh/3vw — content sat inside the overscan zone),
+   cue label to the 5vh floor, status/join credential to the 2.2vh floor.
+   -------------------------------------------------------------------------- */
+.tp-display-stage {
+  padding: max(4vh, env(safe-area-inset-top, 0px)) max(4vw, env(safe-area-inset-right, 0px))
+           max(4vh, env(safe-area-inset-bottom, 0px)) max(4vw, env(safe-area-inset-left, 0px));
+}
+.tp-display-top .tp-display-label {
+  font-size: clamp(1.6rem, 5vh, 4rem);
+}
+.tp-display-status {
+  font-size: clamp(1rem, 2.2vh, 1.4rem);
+}
+
+
+/* --------------------------------------------------------------------------
+   Supervisor[REVIEW-2 P6]: phone dashboard header — the Running-order
+   panel-header crammed title + badges + add-cue form into one 390px line.
+   Below 760px the form and badges take full rows; day-bar segment labels
+   (unreadable at .68rem on a phone bar) hide; the app-bar theme label hides.
+   -------------------------------------------------------------------------- */
+@media (max-width: 760px) {
+  .app-bar .label { display: none; }
+}
+
+/* --------------------------------------------------------------------------
+   Supervisor[C3]: one link language on screens — ftl .connection
+   (data-state live|offline) on .tp-dv-link (variants) and #b-link (board
+   topbar). Sized for TV distance; the lamp follows the text size.
+   -------------------------------------------------------------------------- */
+:is(.b-link, .tp-dv-link) { --connection-size: clamp(.9rem, 2.2vh, 1.6rem); --lamp-size: .8em; letter-spacing: .18em; font-weight: 700; }
+.b-link { margin-inline-start: auto; }
+
+/* --------------------------------------------------------------------------
+   Supervisor[C4]: custom-board join card aligns to the .tp-join-card pattern
+   (same content order, same TV-proportioned QR). Fixed positioning stays —
+   the board grid scrolls, variant screens do not.
+   -------------------------------------------------------------------------- */
+.b-join-card img { width: 7.4vh; min-width: 3.2rem; }
+
+/* --------------------------------------------------------------------------
+   Supervisor[C7]: edit-mode safety + compose ergonomics.
+   - The join card hides while actively composing (nothing to scan mid-edit;
+     the QR is already re-pointed at the locked URL by lockJoinCard).
+   - body[data-editable] topbar warns that THIS url composes — never put it
+     on a TV.
+   - Compose buttons meet the 44px coarse-pointer floor.
+   -------------------------------------------------------------------------- */
+body[data-editing] .b-join-card { display: none; }
+.b-edit-note { color: var(--muted); font-size: .85rem; }
+@media (pointer: coarse) {
+  .b-palette-list button, .b-toolbar .btn, .b-settings .btn,
+  .b-w-chrome button { min-block-size: 44px; min-inline-size: 44px; }
+}
+/* No narrow-screen reflow: a phone gets the layout's own portrait version
+   (owner 2026-10-07), placed exactly as designed. */
+@media (max-width: 760px) {
+  .b-toolbar { font-size: .95rem; }
+}
+
+/* Supervisor[C7/C2]: reduced-motion partners for this block's only animated
+   additions — none animate, so the single reduced-motion gate stays the one
+   file-end block above; future pulses append INTO it, never a new one. */
+
+/* ==========================================================================
+   Agent U2 — TV/display + widget-board UX pass (2026-10-03) — APPENDED.
+   Scope: stage (#d-stage) + variant boards (tp-dv) + widget board (b-*).
+   Namespaces: tp-* / b-* glue only; no theme-owned rule is re-declared.
+   Floors cite docs/TIMERPI-THEME-SPEC.md.
+
+   U2-1. Stage urgency chip (#d-chip): engine-specified fills ONLY —
+         overtime/alert2 danger fill + near-black text (never white — 3.4:1
+         fails), alert1 warning fill; held/paused hollow warning; blank
+         hollow muted; idle/armed/running leave it hidden. Quiet phases stay
+         quiet (one loud thing: the clock).
+   U2-2. Alarm clock scale: overtime/alert2 digits 36vh (spec floor ≥30vh,
+         base rest clock already 34vh ≥26vh) + heavy weight so URGENT reads
+         both bigger and bolder without leaving its grid band.
+   U2-4. Message overlay band (stage + variants): message colour rides the
+         4px LEFT edge only (default accent — amber was defaulting every
+         card); ink body ≥6vh so a red/amber WRAP UP reads in one sweep;
+         96% surface band per spec.
+   U2-5. Widget 1080p floors: every fixed small size now scales with vh;
+         message cards join the left-edge pattern; progress bars snap to
+         crisp radii (no capsule smear) and rounded fractions (board.js).
+   U2-6. Edit mode: overlap attempt = 1 s purple nudge on the tile (revert
+         stays; never state-red — the orange/warning ban holds outside timer
+         semantics), coarse-pointer resize handle meets the 44px floor,
+         palette palette-rows quieted for a compositor-only toolbar.
+
+   Reduced-motion partners for every animation added here live in the single
+   reduce block at the end of THIS section (Fix-3 convention).
+   Brand audit: purple #7C3AED accents only; #ffaa00/#ff4444 appear only in
+   SPEC timer/message semantics (state chip, clock digits, countdown tile,
+   authored message edges); no #22C55E anywhere in this block.
+   ========================================================================== */
+
+/* --- U2-1: stage urgency chip (top row, right-shouldered) ------------------ */
+/* An ftl .badge; timerpi.js sets data-state, which picks the badge tokens
+   (ftl has no filled badge variant, so the urgent fills are tokens here). */
+.tp-display-top .tp-state-chip {
+  margin-inline-start: auto;
+  font-size: clamp(1rem, 2.6vh, 2rem);
+  font-weight: 800;
+  letter-spacing: .08em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tp-state-chip:is([data-state="overtime"], [data-state="alert2"]) {
+  --badge-bg: var(--clock-alert2, var(--danger)); --badge-fg: var(--on-danger, #140607);
+}
+.tp-state-chip[data-state="alert1"] { --badge-bg: var(--clock-alert1, var(--warning)); --badge-fg: var(--on-warning, #1A1200); }
+.tp-state-chip:is([data-state="held"], [data-state="paused"]) {
+  --badge-bg: transparent; --badge-border: var(--warning); --badge-fg: var(--warning-text, var(--warning));
+}
+.tp-state-chip[data-state="blank"] { --badge-bg: transparent; --badge-border: var(--border); }
+
+/* --- U2-2: alarm clock scale — urgent counts read bigger, never squeezed --- */
+.tp-display-center .tp-clock[data-state="overtime"],
+.tp-display-center .tp-clock[data-state="alert2"] {
+  font-size: clamp(9rem, 36vh, 27rem);
+  font-weight: 800;
+}
+
+/* --- U2-4: message overlay band (overrides the always-amber default edge) -- */
+.tp-stage-message > div {
+  font-size: clamp(1.7rem, 6vh, 6rem);
+  font-weight: 800;
+  background: color-mix(in srgb, var(--surface-2, var(--surface)) 96%, transparent);
+  border: 1px solid var(--border, currentColor);
+  border-inline-start: 4px solid var(--accent, #7C3AED);
+}
+/* Message colour (JS borderInlineStartColor / template inline style) wins. */
+
+/* --- U2-5: widget 1080p floors (was px-fixed at every panel size) ---------- */
+.b-eyebrow { font-size: clamp(.8rem, 1.6vh, 1.2rem); }
+.b-cd-label { font-size: clamp(.9rem, 2vh, 1.7rem); }
+.b-next-meta { font-size: clamp(.8rem, 1.9vh, 1.5rem); }
+.b-bar-label { font-size: clamp(.8rem, 1.7vh, 1.4rem); }
+
+/* Countdown urgency on the wallboard widget: same pulse language as the
+   stage readout (color/shape carry it; pulse is enhancement only). */
+
+/* --- U2-6: compositor feel + overlap nudge (edit mode) --------------------- */
+/* Compose chrome sits on a SURFACE: --muted is only certified there, and on
+   windows95's teal/navy page --bg the labels and hints vanished (E2E #25). */
+.b-chrome, body[data-editable] .b-topbar { background: var(--surface); color: var(--text); }
+.b-palette .b-palette-title {
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+/* Mouse only: on touch the 44px floor above must win (review #13; this
+   rule used to come later with equal specificity and undo it). */
+@media not (pointer: coarse) {
+  body[data-editing] .b-w-chrome button { min-block-size: 1.6em; }
+}
+@media (pointer: coarse) {
+  body[data-editing] .b-w-resize { inline-size: 2.75rem; block-size: 2.75rem; }
+}
+@keyframes b-overlap-nudge {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -.35% 0; }
+  75% { translate: .35% 0; }
+}
+body[data-editing] .b-overlap {
+  outline: 3px solid var(--focus, var(--accent));
+  outline-offset: -1px;
+  animation: b-overlap-nudge .16s ease-in-out 3;
+}
+
+/* Touch floors on compose chrome already applied (supervisor C7); the hint
+   chip and the state chip never print. */
+@media print {
+  .tp-state-chip { display: none !important; }
+}
+
+/* Reduced motion: the operator's editor calms down; the display pulse does
+   not (displays always animate — AGENTS.md). */
+@media (prefers-reduced-motion: reduce) {
+  body[data-editing] .b-overlap { animation: none; }
+}
+
+/* ==========================================================================
+   Agent U1 operator-handling pass (2026-10-03) — APPENDED, ADDITIVE ONLY.
+   Scope: operator handling on dashboard/home (keyboard map, quick adjust,
+   two-tap delete, wrap-up button, import dropzone, day-bar honesty).
+   Rules inherited from the supervisor block above: C1 (GO is the only
+   loud thing — nothing here glows), C6 (operator voice, no dev jargon),
+   C7 (44px coarse-pointer floors). Everything lives in the tp- namespace;
+   no theme-owned rule is re-declared.
+   ========================================================================== */
+
+/* --- U1: quick-adjust row (frag-current) ----------------------------------
+   One-tap length nudges for the cue on the clock. Buttons stay
+   merely normal .btn paint (disabled = core's disabled look); no purple
+   beyond the GO (the loud thing stays the transport). */
+.tp-adjust-row .btn { font-variant-numeric: tabular-nums; min-inline-size: 3.2em; }
+@media (pointer: coarse) {
+  .tp-adjust-row .btn { min-block-size: 44px; }
+}
+
+
+/* --- U1: wrap-up quick action (frag-messages) -----------------------------
+   Danger fill is CONTRACT-UI-sanctioned for WRAP-UP semantics; the button
+   is one confident band, not a member of the compose cluster. Link row
+   with the pending marker? Nothing to link — it is instant. No pulse. */
+
+/* Import: a drawer (ftl .drawer[popover]); its .dropzone lights while a
+   file is over it (timerpi.js). */
+.tp-import { inline-size: min(28rem, 100vw); }
+.tp-import-zone { padding: var(--space-m, 1rem); }
+#tp-share-drawer { inline-size: min(22rem, 100vw); }
+:is(.tp-import, #share-panel) > .panel-header { display: flex; align-items: center; gap: var(--space-s, .75rem); }
+
+/* --- U1: the running row reads from across the room ----------------------
+   Core's --row-active-bg + first-cell inset marker stay; TWO cheap boosts:
+   label goes bolder, and the position numeral takes light accent ink —
+   peripheral-vision anchors without adding any new fill or glow. */
+#cuelist tr.is-active .tp-cue-label { font-weight: 800; }
+#cuelist tr.is-active .tp-cue-pos { color: var(--accent-text, var(--accent-2, var(--accent))); font-weight: 700; }
+
+
+
+.tp-runorder .panel-header { flex-wrap: wrap; row-gap: .35rem; }
+/* --- the now band: the rate row never wraps ------------------------------ */
+.tp-now .tp-rate { align-items: center; }
+.tp-now .tp-rate > .label, .tp-now .tp-rate .readout { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+
+
+
+
+/* Display splashes (waiting room, READY, box pairing) are ftl .splash on a
+   black stage with our logo as the art. The stage is black on every theme,
+   so the ink is fixed light too (a light theme's --text would vanish). */
+.tp-display .splash {
+  /* Colours: ftl .splash.is-stage / .is-standby (a black stage, light ink). */
+  --splash-art: url("/img/timerpi.svg") center / contain no-repeat;
+  --splash-art-mask: none; --splash-art-radius: 0; --splash-art-motion: none;
+  --splash-art-size: clamp(14rem, 40vh, 36rem); --splash-gap: 2.5vh;
+  --splash-title-size: clamp(1.2rem, 4.2vh, 2.6rem); --splash-title-tracking: .28em;
+}
+/* The art is the wide wordmark (320×96), not a square: the size is its
+   width, so it reads at about 12vh tall (review2 UI #14). */
+.tp-display .splash-art { aspect-ratio: 10 / 3; }
+.tp-display .splash-message { max-width: 46ch; font-size: clamp(1rem, 2.6vh, 2rem); }
+/* The waiting room shows purely by body[data-waiting] (waiting.js). */
+.tp-waiting { display: none; }
+body[data-waiting] .tp-waiting { display: flex; }
+
+/* --------------------------------------------------------------------------
+   THEME AUDIT FIXES (2026-10-05, 13-theme browser critic pass). No theme
+   scored 8+; the blockers were OUR paint bugs, not bundle defects (the two
+   JS crashes are fixed in board.js/timerpi.js). Append-only per the banner
+   discipline above. */
+
+
+/* Stage status line: --muted is contract-certified on SURFACES; the stage
+   paints it directly on --bg (win95 teal: 2.09:1 — invisible). Primary text
+   + opacity keeps the hierarchy; the trailing gutter stops the corner
+   join-card/fullscreen-hint cluster from landing on top of the text. */
+.tp-display-status { color: var(--text); opacity: .72; min-width: 0; flex-wrap: wrap;
+  padding-inline-end: clamp(12rem, 30vw, 26rem); }
+
+/* HELD on dark TV surfaces: --warning-text is tuned for light surfaces
+   (ios's readable-on-white brown is ~1.5:1 on its black-glass readout).
+   Display clocks paint the bright FILL token; dashboards keep the §9c
+   -text variant on their own surfaces. */
+.tp-display .tp-clock[data-state="held"] { color: var(--warning); }
+
+/* Toasts: ftl core anchors .app .toast-region under the app bar's real
+   bottom (anchor positioning), so a two-row phone bar is cleared too. The
+   old fixed 4.2rem offset landed on the phone bar's second row (review #12). */
+
+/* Inspector paired fields collapsed to 61px fragments ("Lesli") under the
+   uppercase mono labels; give each field a real floor. */
+.tp-inspector .row { flex-wrap: wrap; }
+.tp-inspector .row > .field { flex: 1 1 7rem; min-width: 7rem; }
+.tp-inspector .row > .tp-insp-wide { flex: 3 1 12rem; }
+.tp-inspector .row > .tp-insp-narrow { flex: 0 1 8.5rem; min-width: 8.5rem; }
+
+/* Audit hardening RETIRED 2026-10-05: upstream 19c1e02 gave lcars/
+   death-star a visible --border and windows95 added .badge to its
+   panel-header reset (both issues confirmed fixed in the rebuilt bundles). */
+
+/* ---------------------------------------------------------------------------
+   PLAN §11.2 phase 2 — audience/venue board widgets + tile animations.
+   ftl tokens only; displays ALWAYS animate (owner: prefers-reduced-motion
+   is honored on audience phones only, never on display pages). */
+
+/* Audience tiles are painted in place by audtiles.js: the title sits at
+   the top, the body fills the rest. Positions move by transform, so every
+   change animates (2026-10-07 audience notes). */
+.b-js-poll, .b-js-qa, .b-js-cloud { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.b-aud-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+[data-aud-mode="bars"] > .b-aud-body { justify-content: safe center; }
+.b-poll-q { font-size: clamp(1rem, 2.2vw, 1.7rem); font-weight: 600; overflow-wrap: anywhere; }
+.b-poll-meta { color: var(--muted); font-size: .9em; margin: .2rem 0 .6rem; }
+.b-poll-opt { margin-bottom: .55rem; }
+.b-poll-opt-head { display: flex; justify-content: space-between; gap: .8rem; font-size: .95em; }
+.b-poll-opt.is-correct .b-poll-opt-head { color: var(--success-text, var(--success)); font-weight: 600; }
+.b-poll-bar { margin-top: .25rem; --progress-height: .55rem; }
+.b-poll-opt.is-correct .b-poll-bar { --progress-fill: var(--success); }
+.b-poll-num { font-variant-numeric: tabular-nums; }
+.b-poll-reveal { animation: b-poll-reveal .6s ease-out both; }
+@keyframes b-poll-reveal { from { opacity: .35; transform: translateX(-.6rem); } to { opacity: 1; transform: none; } }
+
+/* Word cloud: ftl .word-cloud / .word-cloud-word paint the words (six
+   tones, .is-top glows); audtiles.js places them by transform (physics),
+   so ftl's own placement is switched off here. */
+.b-cloud.word-cloud { flex: 1; min-height: 0; min-block-size: 0; }
+.b-cloud .word-cloud-word { inset: auto; left: 50%; top: 50%; translate: none; rotate: none;
+  font-size: 100px; transform-origin: 0 0; opacity: 0; will-change: transform;
+  transition: opacity .9s ease-out, color .6s; }
+
+/* Q&A / ideas wall: ftl .ranked-list.is-positioned (audtiles.js sets each
+   card's --slot-y; ftl slides it, paints answered/leaving). The spotlight
+   is the one item of its own .ranked-list above the wall. */
+.b-qa-wall.ranked-list { flex: 1; min-height: 0; block-size: auto; }
+.b-qa-text { overflow-wrap: anywhere; }
+.b-qa-item .badge { flex: none; }
+.b-qa-spot-list { flex: none; margin-bottom: .6em; }
+.b-qa-spot-list[hidden], .b-qa-more[hidden] { display: none; }
+.b-qa-spot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2em .8em; }
+.b-qa-spot > .b-eyebrow { grid-column: 1 / -1; }
+.b-qa-spot-text { font-size: 2.2em; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.b-qa-spot .ranked-votes { font-size: 1.4em; }
+.b-aud-empty { margin: auto; text-align: center; }
+
+.b-w-map .b-w-body, .b-w-joinqr .b-w-body { display: flex; flex-direction: column;
+  align-items: center; justify-content: center; height: 100%; }
+.b-js-map { max-width: 100%; max-height: 100%; object-fit: contain; }
+.b-map-empty { text-align: center; padding: 1rem; font-size: .9em; }
+/* Join QR: ftl .qr-card (light quiet zone, URL printed beside the code),
+   stacked in a tall tile. */
+.b-qr.qr-card { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; max-width: 100%; }
+.b-qr .qr-card-code { grid-row: auto; }
+
+/* Tile entrance/exit — the operator picks the mode per tile (anim/animMS). */
+.b-js-poll, .b-js-qa, .b-js-cloud { --b-anim-ms: 400ms; }
+.b-anim-in-fade { animation: b-anim-fade var(--b-anim-ms) ease-out; }
+.b-anim-out-fade { animation: b-anim-fade var(--b-anim-ms) ease-in reverse forwards; }
+.b-anim-in-slide { animation: b-anim-slide-in var(--b-anim-ms) ease-out; }
+.b-anim-out-slide { animation: b-anim-slide-out var(--b-anim-ms) ease-in forwards; }
+.b-anim-in-pop { animation: b-anim-pop-in var(--b-anim-ms) cubic-bezier(.2, 1.4, .4, 1); }
+.b-anim-out-pop { animation: b-anim-pop-out var(--b-anim-ms) ease-in forwards; }
+@keyframes b-anim-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes b-anim-slide-in { from { opacity: 0; transform: translateY(1.2rem); } to { opacity: 1; transform: none; } }
+@keyframes b-anim-slide-out { from { opacity: 1; } to { opacity: 0; transform: translateY(1.2rem); } }
+@keyframes b-anim-pop-in { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
+@keyframes b-anim-pop-out { from { opacity: 1; } to { opacity: 0; transform: scale(.86); } }
+
+/* ---------------------------------------------------------------------------
+   PLAN nav pass — brand link + appbar cluster. */
+a.nav-brand { color: inherit; text-decoration: none; display: inline-flex; align-items: center; }
+/* Logo sizing lives here (owner: no duplicated width/height attrs) —
+   the appbar logo matches the bar buttons' height. */
+a.nav-brand img { height: 30px; width: auto; vertical-align: middle; }
+.app-bar .nav-item { display: inline-flex; align-items: center; gap: .35rem; }
+
+/* ---------------------------------------------------------------------------
+   PLAN §11.2 capture modal + nav polish (owner feedback round). */
+.tp-ready-id { font-size: clamp(1.1rem, 2.8vh, 2rem); margin: .6rem 0 .2rem; }
+.tp-dlg-msg { margin: 0 0 .6rem; overflow-wrap: anywhere; }
+.tp-ready-name { letter-spacing: .06em; font-size: 1em; } /* ftl .badge.badge-solid */
+
+/* ---------------------------------------------------------------------------
+   Layout-editor feel round (owner): template row. The drag ghost is ftl's
+   .widget-placeholder, placed on the target cells. */
+.b-palette-list { max-width: 60rem; }
+.widget-placeholder { pointer-events: none; }
+
+/* --- Running order table (STATUS U39–U43) -------------------------------- */
+.tp-cuetable { font-size: min(.82rem, 13.2px); } /* iOS themes root at 17px: keep every column in view at 1440 (E2E #3) */
+.tp-cuetable :is(th, td) { padding-inline: .25rem; vertical-align: middle; }
+.tp-cuetable th { font-size: .7rem; }
+.tp-cuetable .tp-cue-title { min-width: 8em; }
+.tp-cuetable td.tp-cue-notes { color: var(--muted); font-size: inherit; }
+/* An inline editor fills its cell instead of widening the column (UI #1). */
+/* ftl sizes inputs to their content (field-sizing: content), which made
+   the cell grow by what was typed. */
+.tp-cuetable td.is-editing > :is(.input, .select) { field-sizing: fixed; inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
+.tp-cuetable .text-truncate { display: block; max-width: 6.7em; }
+.tp-cuetable .tp-cue-notes .text-truncate { max-width: 4.9em; }
+.tp-cuetable .tp-cue-rowbtns .btn { padding-inline: .2rem; }
+.tp-cuetable .tp-cue-rowbtns [data-cmd="go"] { padding-inline: .55rem; }
+.tp-cuetable :is(th, td).drag-handle { padding-inline: 0; }
+
+.tp-cuetable :is(.tp-cue-timer, .tp-cue-atzero, .tp-cue-kind) { white-space: nowrap; }
+.tp-cuetable :is(.tp-cue-alert1, .tp-cue-alert2) { white-space: nowrap; }
+.tp-cue-pos { touch-action: none; cursor: grab; }
+/* The add row (U39) is an ftl tr.is-editing; same height as the cue rows
+   (owner: GO-button height). */
+.tp-cuetable :is(tbody, tfoot) > tr { height: 3rem; }
+/* Compact add-row controls (beat ftl's editing-cell padding): they set the
+   column widths, and the table must fit 1440 px beside the Current cue. */
+#cuelist tfoot td > :is(.input, .select) { padding-inline: .3rem; font-size: min(.78rem, 12.5px); }
+#cuelist tfoot td > .select { padding-inline-end: .95rem; background-position: right .2rem center; font-size: min(.74rem, 11.8px); }
+#cuelist tfoot .tp-cue-kind .select { width: 6.2em; }
+#cuelist tfoot .tp-cue-timer .select { width: 7.4em; }
+#cuelist tfoot .tp-cue-atzero .select { width: 5.6em; }
+#cuelist tfoot .tp-cue-dur .input { width: 4.2em; }
+.tp-alert-field { display: flex; align-items: center; gap: .25rem; }
+.tp-alert-field .input { width: 3.6em; }
+/* ftl gives editing controls the editing border only as direct cell
+   children (upstream R-A3); the alert inputs sit beside their dot. */
+#cuelist tfoot .tp-alert-field > .input:not([aria-invalid="true"]) { border-color: var(--cell-editing-border, var(--accent)); background-color: var(--cell-input-bg, var(--input-bg, var(--surface))); }
+/* Alert colour dots (U30): a swatch the operator clicks to change. */
+.tp-alert-dot {
+  display: inline-block; inline-size: .85rem; block-size: .85rem; flex: none;
+  margin-inline-end: .35rem; vertical-align: -.1em; border-radius: 50%;
+  background: var(--swatch, var(--accent)); border: 1px solid rgb(128 128 128 / .5);
+  padding: 0; cursor: pointer;
+}
+button.tp-alert-dot { inline-size: 1.1rem; block-size: 1.1rem; margin: 0; }
+/* Touch (UI M10): the dots keep their size but take a 44 px hit area. */
+@media (pointer: coarse) {
+  .tp-alert-dot { position: relative; }
+  .tp-alert-dot::after { content: ""; position: absolute; inset: -.85rem; }
+}
+.tp-swatches { flex-wrap: wrap; max-width: 15rem; }
+/* Breaks wear their own accent (U43) through ftl's tr.has-row-color (the
+   leading bar and tint); a row colour from the cue editor wins. */
+.tp-cuetable tr.tp-row-break { --row-color: var(--accent-2, var(--warning)); }
+.tp-badge-break { --badge-bg: color-mix(in srgb, var(--accent-2, var(--warning)) 22%, var(--surface)); --badge-fg: var(--accent-2, var(--warning-text, var(--warning))); }
+
+/* Flash (2026-10-07): the operator's Flash blinks presenter timers; an
+   alert set to flash blinks the timer while it is on. */
+body.b-flash .b-js-clock, .b-js-clock.is-flash { animation: b-blink 1s steps(1) infinite; }
+@keyframes b-blink { 50% { opacity: .12; } }
+
+/* Edit modal: the row colour picker spans the dialog. */
+.tp-insp-rowcolor .swatches { flex-wrap: wrap; } /* tablet/phone: wrap, never clip */
+.tp-insp-rowcolor .swatches > * { flex-shrink: 0; }
+.tp-inspector .tp-insp-alerts > .field { flex: 1 1 12rem; }
+.tp-insp-alert { flex-wrap: nowrap; }
+.tp-insp-alert > .input { inline-size: 5.5em; flex: none; }
+.tp-insp-flash { align-self: center; flex: none; }
+.tp-insp-dot { --color-dot-size: 1.5rem; margin-inline: .35rem; }
+/* ftl's .modal scrolls as a whole and has no sticky footer: keep Cancel /
+   Save in view on short screens (UX N3; upstream proposal
+   reviews/upstream-issues/ftl-modal-sticky-footer.md). */
+.tp-inspector .modal-footer {
+  position: sticky; inset-block-end: calc(-1 * var(--surface-pad, 1.5rem)); z-index: 1;
+  margin-block-end: calc(-1 * var(--surface-pad, 1.5rem));
+  padding-block: var(--space-s, .75rem) var(--surface-pad, 1.5rem);
+  background-color: var(--surface); /* the modal's base fill; --modal-bg may carry theme art (blue-future's brackets) */
+}
+@media (max-width: 600px) { /* phones: one field per line, nothing clipped under a chevron (UI #2) */
+  .tp-inspector .row > .field { flex-basis: 100%; }
+}

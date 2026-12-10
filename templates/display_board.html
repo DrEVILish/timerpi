@@ -1,0 +1,115 @@
+{{- /*
+  display_board.html — customizable display board (Agent N;
+  route GET /d/:ident?view=board&board=<bid>, default board = show default).
+  Standalone document like display.html: ExecuteTemplate(w, "display_board",
+  *views.BoardPage). The grid (#b-grid) holds one b-widget section per tile
+  (fragments/b-widgets.html); live digits repaint from the WS snapshot via
+  /src/board.js (role=display join, engine.js imported read-only — shared
+  public/src/*.js untouched). timerpi.js boots too (theme/mesh/offline
+  participation, CONTRACT-id guards) exactly like the display variants.
+  Locked (default): pure display, no compose chrome. ?edit=1 renders the
+  operator toolbar (frag-b-toolbar); the Edit/Lock toggle flips
+  body[data-editing] for drag/resize/palette/settings.
+*/ -}}
+{{define "display_board"}}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}"{{if .Rotation}} data-rotate="{{.Rotation}}"{{end}} data-layout-orient="{{.Board.Orientation}}"{{if not .Editable}} data-surface="signage" data-motion="always"{{end}}>
+<head>
+{{if not .Editable}}<script>
+/* A phone or tablet shows the layout version for the way it is held
+   (owner 2026-10-07): before first paint, and again whenever it turns.
+   First thing in <head>, before any stylesheet or script, so a redirect
+   costs no aborted loads; the tp_orient cookie lets the server pick the
+   right version next time, so a phone usually loads once (E2E). The
+   handheld test is the head template's. */
+(function () {
+  var h = document.documentElement, ua = navigator.userAgent || '';
+  var mobile = (navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+    (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+  var handheld = mobile && (navigator.maxTouchPoints || 0) > 0 && ('orientation' in screen || 'onorientationchange' in window);
+  if (!window.matchMedia) return;
+  var mq = matchMedia('(orientation: portrait)');
+  if (!handheld) {
+    /* A TV with no Mounted rotation takes the version that matches its own
+       shape: a panel the OS already shows portrait gets the portrait
+       version, not a squeezed landscape one (review #6). Mounted 90/270
+       (data-rotate) and an explicit ?orient= keep the last word. */
+    var q = new URL(location.href);
+    if (h.dataset.rotate || q.searchParams.has('orient')) return;
+    var shape = mq.matches ? 'portrait' : 'landscape';
+    if (shape !== h.dataset.layoutOrient) { q.searchParams.set('orient', shape); location.replace(q.toString()); }
+    return;
+  }
+  function follow() {
+    var want = mq.matches ? 'portrait' : 'landscape';
+    document.cookie = 'tp_orient=' + want + '; path=/; max-age=31536000; SameSite=Lax';
+    if (want === h.dataset.layoutOrient) return;
+    var u = new URL(location.href);
+    u.searchParams.set('orient', want);
+    location.replace(u.toString());
+  }
+  follow();
+  if (mq.addEventListener) mq.addEventListener('change', follow); else mq.addListener(follow);
+})();
+</script>{{end}}
+{{template "head" .}}
+</head>
+<body class="tp-display b-board" data-page="display" data-view="board" data-role="display"
+      data-show="{{if .Show.Code}}{{.Show.Code}}{{end}}" data-board="{{.BoardID}}"{{if .Editable}} data-editable="1"{{end}} data-room-prefix="{{.RoomPrefix}}" data-blanked="{{.Show.Blanked}}" data-orientation="{{.Board.Orientation}}"{{if .ScreenKind}} data-kind="{{.ScreenKind}}"{{end}} style="--b-rows: {{.Board.Rows}}">
+<div class="b-topbar">
+  <span class="tp-brand"><img src="/img/timerpi.svg" alt="TimerPi" width="87" height="26"></span>
+  <span class="b-topbar-show">{{if .Show}}{{.RoomPrefix}}{{.Show.Title}}{{end}}</span>
+  <span class="b-topbar-board">{{.Board.Name}}</span>
+  <span class="connection b-link" id="b-link" data-state="live">LINK LIVE</span>
+</div>
+
+{{if .Editable}}{{template "frag-b-toolbar" .}}
+<section class="panel b-list-editor" id="b-editor" hidden aria-label="Tile editor (mobile)"></section>
+{{end}}
+
+<main class="b-grid" id="b-grid" aria-label="Display board {{.Board.Name}}">
+{{- range .Board.Widgets}}
+{{if eq .Type "countdown"}}{{template "frag-b-countdown" ($.WidgetDot .)}}
+{{else if eq .Type "cuelabel"}}{{template "frag-b-cuelabel" ($.WidgetDot .)}}
+{{else if eq .Type "speaker"}}{{template "frag-b-speaker" ($.WidgetDot .)}}
+{{else if eq .Type "nextup"}}{{template "frag-b-nextup" ($.WidgetDot .)}}
+{{else if eq .Type "nownext"}}{{template "frag-b-nownext" ($.WidgetDot .)}}
+{{else if eq .Type "wallclock"}}{{template "frag-b-wallclock" ($.WidgetDot .)}}
+{{else if eq .Type "progress"}}{{template "frag-b-progress" ($.WidgetDot .)}}
+{{else if eq .Type "dayprogress"}}{{template "frag-b-dayprogress" ($.WidgetDot .)}}
+{{else if eq .Type "messages"}}{{template "frag-b-messages" ($.WidgetDot .)}}
+{{else if eq .Type "showtitle"}}{{template "frag-b-showtitle" ($.WidgetDot .)}}
+{{else if eq .Type "rate"}}{{template "frag-b-rate" ($.WidgetDot .)}}
+{{else if eq .Type "notice"}}{{template "frag-b-notice" ($.WidgetDot .)}}
+{{else if eq .Type "poll"}}{{template "frag-b-poll" ($.WidgetDot .)}}
+{{else if eq .Type "qa"}}{{template "frag-b-qa" ($.WidgetDot .)}}
+{{else if eq .Type "wordcloud"}}{{template "frag-b-wordcloud" ($.WidgetDot .)}}
+{{else if eq .Type "map"}}{{template "frag-b-map" ($.WidgetDot .)}}
+{{else if eq .Type "joinqr"}}{{template "frag-b-joinqr" ($.WidgetDot .)}}
+{{else if eq .Type "rooms"}}{{template "frag-b-rooms" ($.WidgetDot .)}}
+{{else if eq .Type "eventschedule"}}{{template "frag-b-eventschedule" ($.WidgetDot .)}}
+{{else}}{{template "frag-b-schedule" ($.WidgetDot .)}}
+{{end}}
+{{- end}}
+</main>
+
+<!-- Owner round: display outputs carry NO buttons. The offline strip is a
+     status (not a control); the compose chrome (palette/toolbar/join card)
+     renders ONLY for the gallery editor iframe (?edit=1&preview=1). -->
+{{template "frag-offline"}}
+{{if .Editable}}{{template "frag-b-chrome" .}}{{end}}
+
+<script type="application/json" id="b-layout">{{.LayoutJSON}}</script>
+<div class="toast-region" popover="manual" id="toast-region"></div>
+{{template "frag-waiting"}}
+<!-- E3: operator blackout — visibility is purely body[data-blanked]. -->
+<div class="splash is-standby tp-blanked" aria-hidden="true">
+  <div class="splash-art"></div>
+  <p class="splash-title">STANDBY</p>
+</div>
+<script src="{{asset "/src/htmax.min.js"}}" defer></script>
+<script type="module" src="{{asset "/src/timerpi.js"}}"></script>
+<script type="module" src="{{asset "/src/board.js"}}"></script>
+</body>
+</html>
+{{end}}

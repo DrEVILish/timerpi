@@ -1,0 +1,149 @@
+{{- /* page-screens — the room's Screens page (GET /screens/:ident).
+
+  Every screen of this room as a card: live status, display type, layout
+  (with a scaled preview), theme and rotation, all applied immediately; the
+  layout editor opens in a dialog showing the screen's exact canvas. Above
+  them, browsers waiting to be set up (opened on /d/) can be captured into
+  this room. Rendered by /src/screens.js (textContent only). */ -}}
+{{define "page-screens"}}
+<nav class="tabs tp-room-tabs" aria-label="Room views">
+  <a class="tab" href="/c/{{.Show.Code}}">Run</a>
+  <a class="tab" href="/c/{{.Show.Code}}#audience">Audience <span class="badge" id="tp-aud-tabcount" hidden></span></a>
+  <a class="tab is-active" href="/screens/{{.Show.Code}}" aria-current="page">Screens</a>
+    {{if .Event.IsSuper}}<a class="tab tp-tab-et" href="/e/{{.Event.Code}}/admin" aria-label="Event Technician" title="Event Technician">Event</a>{{end}}{{/* phones: the bar has no room for it (review N10) */}}
+</nav>
+<div class="tp-page stack is-gap-l" id="tp-screens-page" data-room="{{.Show.Code}}" data-room-name="{{.Show.Title}}">
+  <section class="stack is-gap-2xs">
+    <div class="row is-items-center is-gap-s is-wrap">
+      <h1 class="tp-section-title">Screens · {{.Show.Title}}</h1>
+      <a class="btn btn-sm push" href="/d/" target="_blank" rel="opener" data-kiosk title="Turn a browser into a screen">Open a new screen</a>
+    </div>
+    <p class="text-muted">To add a screen: open <code>/d/</code> on the TV, projector PC or kiosk. It appears under <strong>Waiting to be set up</strong>.</p>
+  </section>
+
+  <section class="panel" id="tp-waiting-panel" hidden>
+    <div class="panel-header">Waiting to be set up <span class="badge" id="tp-waiting-count">0</span></div>
+    <div id="tp-waiting-list" class="grid" style="--grid-min: 16rem"></div>
+  </section>
+
+  <section>
+    <div class="row is-items-center is-gap-s"><h2 class="tp-section-title">This room's screens</h2><span class="badge" id="tp-gal-count"></span></div>
+    <div id="tp-gal" class="grid mt-m" style="--grid-min: 19rem"><div class="empty-state is-loading" aria-busy="true"><span class="empty-state-title">Loading screens…</span></div></div>
+  </section>
+
+  {{- /* The event's own layouts (made by editing a built-in): edit or
+       delete them here, used by a screen or not. */}}
+  <section class="panel" id="screens-layouts">
+    <div class="panel-header">Layouts</div>
+    <div id="tp-layouts"></div>
+  </section>
+
+  {{- /* Presets: named bundles of this room's screen settings (moved here
+       from the retired Setup tab, STATUS U29). */}}
+  <section class="panel" id="screens-presets">
+    <div class="panel-header">Presets</div>
+    <div class="stack is-gap-2xs">
+      <div id="tp-presets" class="stack is-gap-2xs"></div>
+      <div class="cluster is-gap-s">
+        <form id="tp-preset-save" class="cluster is-gap-2xs tp-preset-save">
+          <input class="input input-sm" name="name" placeholder="Preset name" aria-label="Preset name" required>
+          <button class="btn btn-sm tp-nowrap" type="submit">Save current</button>
+        </form>
+        <label class="btn btn-sm tp-nowrap" style="cursor:pointer">Import preset…
+          <input type="file" id="tp-preset-import" accept="application/json,.json" hidden>
+        </label>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="tp-capture" class="modal tp-capture" aria-labelledby="tp-capture-title">
+  <div class="modal-header">
+    <h2 id="tp-capture-title">Set up screen <span class="text-muted" id="tp-capture-host"></span></h2>
+    <button type="button" class="btn-close" aria-label="Close" data-close></button>
+  </div>
+  <form class="stack is-gap-s" method="dialog">
+    <div class="field">
+      <label class="label" for="tp-capture-name">Screen name</label>
+      <input class="input" id="tp-capture-name" autocomplete="off" maxlength="40" required>
+    </div>
+    <div class="field">
+      <span class="label">What is this screen?</span>
+      <div class="toggle-group tp-kind-group" id="tp-capture-kind" role="radiogroup" aria-label="Display type">
+        <label class="toggle-btn"><input type="radio" name="tp-capture-kind" value="audience"><strong>Audience</strong><small>Projector / main screen the room looks at</small></label>
+        <label class="toggle-btn"><input type="radio" name="tp-capture-kind" value="walkin"><strong>Walk-in</strong><small>Poster outside the room or in the foyer</small></label>
+        <label class="toggle-btn"><input type="radio" name="tp-capture-kind" value="presenter"><strong>Presenter</strong><small>Faces the speaker: time left, what's next</small></label>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label" for="tp-capture-rotation">Mounted</label>
+      <select class="select" id="tp-capture-rotation">
+        <option value="0">Normal (landscape)</option>
+        <option value="90">Portrait — rotated right</option>
+        <option value="270">Portrait — rotated left</option>
+        <option value="180">Upside down</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="label" for="tp-capture-template">Layout</label>
+      <select class="select" id="tp-capture-template"></select>
+      <span class="field-hint" id="tp-capture-template-hint"></span>
+    </div>
+    <div class="field">
+      <label class="label" for="tp-capture-theme">Theme</label>
+      <select class="select" id="tp-capture-theme"></select>
+    </div>
+    <p class="field-error" role="alert" hidden></p>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary" id="tp-capture-go">Set up screen</button>
+    </div>
+  </form>
+</dialog>
+
+{{- /* New layout from a built-in (STATUS U11): name it, pick what it starts
+  from, tick the screens (same display type, whole event, by room) that
+  should use it; then the editor opens on the copy. */ -}}
+<dialog id="tp-layout-copy" class="modal tp-layout-copy" aria-labelledby="tp-layout-copy-title">
+  <div class="modal-header">
+    <h2 id="tp-layout-copy-title">New layout</h2>
+    <button type="button" class="btn-close" aria-label="Close" data-close></button>
+  </div>
+  <form class="stack is-gap-s" method="dialog">
+    <p class="text-muted" id="tp-layout-copy-why">Built-in layouts aren't edited. Name your own copy; it belongs to this event, so every room can use it.</p>
+    <div class="field">
+      <label class="label" for="tp-layout-copy-name">Layout name</label>
+      <input class="input" id="tp-layout-copy-name" maxlength="64" autocomplete="off" required>
+    </div>
+    <div class="field">
+      <label class="label" for="tp-layout-copy-from">Start from</label>
+      <select class="select" id="tp-layout-copy-from"></select>
+    </div>
+    <fieldset class="radio-group">
+      <legend>Screens that should use it</legend>
+      <div id="tp-layout-copy-list" class="stack is-gap-xs"></div>
+    </fieldset>
+    <p class="field-error" role="alert" hidden></p>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Create and edit</button>
+    </div>
+  </form>
+</dialog>
+
+{{- /* The layout editor (STATUS U8, review I11): a standard ftl modal at
+  ftl's maximized size: title + close, the canvas, then a footer that says
+  changes save by themselves and a Done that only closes. */}}
+<dialog id="tp-screen-edit" class="modal is-maximized tp-screen-edit" aria-labelledby="tp-screen-edit-title">
+  <div class="modal-header">
+    <h2 id="tp-screen-edit-title">Edit layout</h2>
+    <button type="button" class="btn-close" aria-label="Close" data-close></button>
+  </div>
+  <iframe id="tp-screen-edit-frame" title="Screen layout editor"></iframe>
+  <div class="modal-footer">
+    <span class="badge badge-warning" id="tp-screen-edit-shared" hidden></span>
+    <span class="field-hint tp-edit-legend">Changes save automatically. Drag a tile's bar to move it and its corner to resize it. Drop a tile on another to swap them.</span>
+    <button type="button" class="btn btn-secondary" id="tp-screen-edit-close" data-close>Done</button>
+  </div>
+</dialog>
+{{end}}

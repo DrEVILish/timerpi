@@ -1,0 +1,378 @@
+{{- /*
+  event.html — the event layer pages.
+
+  "event"        GET /e/:code        lobby: pick your room / Event Technician sign-in
+  "event-admin"  GET /e/:code/admin  Event Technician dashboard
+  "denied"       access-denied page (moderator/box-admin gates)
+
+  Dot: .Event (routes.eventVM), .Title, .DefaultTheme, .Themes (admin).
+  Live data on the admin page is client-rendered by /src/event.js from
+  /api/events/:code/live (2 s poll).
+*/ -}}
+
+{{define "event-bar"}}
+<header class="app-bar">
+  <a class="nav-brand tp-brand" href="/" title="Home"><img src="/img/timerpi.svg" alt="TimerPi"></a>
+  <nav class="nav">
+    <span class="nav-item tp-bar-title tp-wide-only">{{.Event.Name}}</span>
+    <a class="nav-item{{if eq .Page "event"}} is-active{{end}}" href="/e/{{.Event.Code}}">Rooms</a>
+    {{if .Event.IsSuper}}<a class="nav-item{{if eq .Page "event-admin"}} is-active{{end}}" href="/e/{{.Event.Code}}/admin">Event Technician</a>{{end}}
+  </nav>
+  <div class="cluster push">
+    <span class="tp-event-id tp-wide-only">Event ID <span class="mono" title="Share it only with your moderators">{{.Event.CodeFmt}}</span></span>
+    {{if .Event.IsSuper}}<form class="tp-nav-form" method="post" action="/e/{{.Event.Code}}/signout"><button class="nav-item btn btn-ghost" type="submit" title="Sign out as Event Technician and go back to the rooms">Sign out</button></form>{{end}}
+    <form class="tp-nav-form" method="post" action="/e/{{.Event.Code}}/leave"><button class="nav-item btn btn-ghost" type="submit" title="Leave this event on this browser (sign out of its rooms and Event Technician)">Leave<span class="tp-wide-only"> event</span></button></form>
+  </div>
+</header>
+{{end}}
+
+{{define "event"}}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}">
+<head>
+{{template "head" .}}
+</head>
+<body class="app tp-shell" data-page="event" data-event="{{.Event.Code}}" data-event-name="{{.Event.Name}}">
+{{template "event-bar" .}}
+<aside class="app-rail" aria-hidden="true"></aside>
+<main class="app-main">
+  <div class="tp-page stack is-gap-l">
+    <section class="stack is-gap-2xs">
+      <h1 class="tp-hero-title">{{.Event.Name}}</h1>
+      <p class="text-muted">Pick the room you are moderating.</p>
+    </section>
+
+    <section class="grid" style="--grid-min: 18rem" id="room-grid">
+      {{range .Event.Rooms}}
+      <article class="panel stack is-gap-s" data-room="{{.Code}}">
+        <div class="panel-header">{{.Name}}{{if .HasPassword}} <span class="tp-room-lock" role="img" aria-label="Has a room password" title="This room has a moderator password"><svg class="icon" aria-hidden="true"><use href="/ftl/dist/icons/{{if $.DefaultTheme}}{{$.DefaultTheme}}{{else}}blue-future{{end}}.svg#icon-lock"/></svg></span>{{end}}</div>
+        {{if .CanModerate}}
+        <a class="btn btn-primary tp-btn-lg" href="/c/{{.Code}}">Open room</a>
+        {{else}}
+        <form class="stack is-gap-xs" data-room-login="{{.Code}}">
+          {{if .HasPassword}}
+          <input class="input" type="password" name="pw" placeholder="Room password" aria-label="Room password for {{.Name}}" autocomplete="current-password" required>
+          {{end}}
+          <button class="btn btn-primary tp-btn-lg" type="submit">Moderate this room</button>
+          <p class="field-error" role="alert" hidden></p>
+        </form>
+        {{end}}
+      </article>
+      {{else}}
+      <div class="empty-state"><span class="empty-state-title">This event has no rooms yet.</span><span class="empty-state-hint">The Event Technician adds them.</span></div>
+      {{end}}
+    </section>
+
+    <section class="panel" id="super-door">
+      <div class="panel-header">Event Technician</div>
+      {{if .Event.IsSuper}}
+      <div class="row is-items-center is-gap-s">
+        <p class="text-muted">You are signed in as Event Technician.</p>
+        <a class="btn btn-secondary push" href="/e/{{.Event.Code}}/admin">Open Event Technician dashboard</a>
+      </div>
+      {{else}}
+      {{- /* Label above one row of input + button, like Event settings (review
+           m5: the button sat 17px below the input). */}}
+      <form class="field" id="super-login">
+        <label class="label" for="super-pw">{{if .Event.HasSuperPW}}Event Technician Password{{else}}No Event Technician Password yet{{end}}</label>
+        <div class="row is-gap-xs is-wrap">
+          {{if .Event.HasSuperPW}}<input class="input tp-signin-pw" type="password" id="super-pw" autocomplete="current-password" required>{{end}}
+          <button class="btn" type="submit">Sign in as Event Technician</button>
+        </div>
+        <p class="field-error" id="super-error" role="alert" hidden></p>
+      </form>
+      {{end}}
+    </section>
+  </div>
+</main>
+<footer class="app-status"><span class="text-muted">TimerPi · {{.Event.Name}}</span><span class="text-muted push tp-phone-only">Event ID <span class="mono">{{.Event.CodeFmt}}</span></span></footer>
+<script type="module" src="{{asset "/src/event.js"}}"></script>
+</body>
+</html>
+{{end}}
+
+{{define "event-admin"}}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}">
+<head>
+{{template "head" .}}
+</head>
+<body class="app tp-shell" data-page="event-admin" data-event="{{.Event.Code}}" data-event-name="{{.Event.Name}}">
+{{template "event-bar" .}}
+<aside class="app-rail" aria-hidden="true"></aside>
+<main class="app-main">
+  <div class="tp-page tp-ev-page stack is-gap-m">
+    {{- /* Two tabs (owner 2026-11-12): Live (the rooms table and transport)
+         and Setup (pair, settings, file, delete). The tab is the URL hash. */}}
+    <nav class="tabs tp-ev-tabs" role="tablist" aria-label="Event Technician views">
+      <button class="tab is-active" type="button" role="tab" id="ev-tab-live" data-tab="live" aria-selected="true" aria-controls="ev-panel-live">Live</button>
+      <button class="tab" type="button" role="tab" id="ev-tab-setup" data-tab="setup" aria-selected="false" aria-controls="ev-panel-setup">Setup</button>
+    </nav>
+    {{if not .Event.HasSuperPW}}
+    <div class="alert alert-warning" role="status">This event has no Event Technician Password yet — anyone with the event code can open this page. Set one under <a href="#setup">Setup</a>.</div>
+    {{end}}
+    {{if .Event.AtVenue}}
+    <div class="alert alert-info" role="status">This event is running at the venue. While the venue is connected, everything here works on the venue's copy; if the link drops, this page shows the last copy and changes pause until it is back.</div>
+    {{end}}
+
+    {{- /* One room list (owner 2026-10-20), now one table row per room with
+         Open and a ⋯ menu for transport, rename, password, order,
+         duplicate, export and delete. */}}
+    <section class="stack is-gap-s" id="ev-panel-live" data-panel="live" role="tabpanel" aria-labelledby="ev-tab-live">
+      <div class="row is-items-center is-gap-s is-wrap">
+        <h2 id="live-h" class="tp-section-title">Rooms</h2>
+        <div class="cluster push">
+          {{if .Event.HasSuperPW}}<button class="btn" type="button" id="phone-link-btn" title="Show a QR code that signs your phone in to this dashboard">Sign in on your phone</button>{{end}}
+          <button class="btn btn-danger" data-verb-all="blank" title="Blank every screen in every room">Blackout all</button>
+          <button class="btn" data-verb-all="unblank" title="Bring every room's screens back">Restore all</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table is-stacked tp-ev-rooms">
+          <thead><tr><th scope="col">Room</th><th scope="col">Now</th><th scope="col">Time left</th><th scope="col">Next</th><th scope="col">Screens</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody id="live-grid" aria-live="polite">
+            <tr class="table-empty"><td colspan="6"><div class="empty-state is-loading" aria-busy="true"><span class="empty-state-title">Loading rooms…</span></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row is-gap-s is-wrap is-items-center">
+        <form id="room-add" class="row is-gap-xs tp-room-add">
+          <input class="input input-sm" name="name" placeholder="New room name" maxlength="60" required aria-label="New room name">
+          <button class="btn btn-sm btn-secondary tp-nowrap" type="submit">Add room</button>
+        </form>
+        <button class="btn btn-sm" id="room-pw-all">Same password for every room…</button>
+        <label class="btn btn-sm">Import a room file
+          <input type="file" id="room-import" accept="application/json,.json" hidden>
+        </label>
+      </div>
+      <p class="field-hint">One room is all a quick timer needs. Each room has one moderator; a room password is optional.</p>
+      <div class="dropdown" id="room-menu" popover role="menu" aria-label="Room actions">
+        <a class="dropdown-item" role="menuitem" data-room-screens href="#">Screens</a>
+        <button class="dropdown-item" type="button" role="menuitem" data-act="go" title="Start the next session">GO</button>
+        <button class="dropdown-item" type="button" role="menuitem" data-act="pause">Pause</button>
+        <button class="dropdown-item" type="button" role="menuitem" data-act="blank">Blackout</button>
+        <hr class="divider tp-ev-menu-sep">
+        <button class="dropdown-item" type="button" role="menuitem" data-room-rename>Rename…</button>
+        <button class="dropdown-item" type="button" role="menuitem" data-room-pw>Room password…</button>
+        <button class="dropdown-item" type="button" role="menuitem" data-room-pw-clear>Remove room password</button>
+        <button class="dropdown-item" type="button" role="menuitem" data-room-move="-1">Move up</button>
+        <button class="dropdown-item" type="button" role="menuitem" data-room-move="1">Move down</button>
+        <button class="dropdown-item" type="button" role="menuitem" data-room-dup title="Copy this room's running order into a new room">Duplicate…</button>
+        <a class="dropdown-item" role="menuitem" data-room-export href="#" title="Download this room as a file">Export</a>
+        <button class="dropdown-item text-danger" type="button" role="menuitem" data-room-delete>Delete…</button>
+      </div>
+    </section>
+
+    <div class="stack is-gap-l" id="ev-panel-setup" data-panel="setup" role="tabpanel" aria-labelledby="ev-tab-setup" hidden>
+    <section class="panel" id="pair" aria-labelledby="pair-h">
+      <div class="panel-header" id="pair-h">Pair a box</div>
+      <p class="field-hint">A TimerPi box that isn't paired shows a 6-digit code on its screen. Type it here to make that box one of this event's screens.</p>
+      <form id="pair-form" class="row is-gap-s is-items-end is-wrap mt-s">
+        <div class="field"><label class="label" for="pair-code">Code on the box</label>
+          <div class="otp">
+            <input class="otp-input" id="pair-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" placeholder="······" required>
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+          </div></div>
+        <div class="field"><label class="label" for="pair-room">Room</label>
+          <select class="select" id="pair-room">{{range .Event.Rooms}}<option value="{{.Code}}">{{.Name}}</option>{{end}}</select></div>
+        <div class="field"><label class="label" for="pair-kind">Display type</label>
+          <select class="select" id="pair-kind"><option value="audience">Audience</option><option value="walkin">Walk-in</option><option value="presenter">Presenter</option></select></div>
+        <div class="field"><label class="label" for="pair-template">Layout</label>
+          <select class="select" id="pair-template"></select></div>
+        <div class="field"><label class="label" for="pair-rotation">Mounted</label>
+          <select class="select" id="pair-rotation"><option value="0">Landscape</option><option value="90">Portrait (90°)</option><option value="180">Upside down</option><option value="270">Portrait (270°)</option></select></div>
+        <div class="field tp-pair-last"><label class="label" for="pair-name">Screen name</label>
+          <div class="row is-gap-xs"><input class="input" id="pair-name" maxlength="40" placeholder="Keep the box's name"><button class="btn btn-primary" type="submit">Pair</button></div></div>
+      </form>
+    </section>
+
+    {{- /* Settings save as you change them, like the Screens page (owner
+         2026-11-12); only the password keeps a Save button. */}}
+    <section class="panel" id="settings" aria-labelledby="settings-h">
+      <div class="panel-header" id="settings-h">Event settings</div>
+      <div class="grid" style="--grid-min: min(20rem, 100%)">
+        <form id="ev-rename" class="field">
+          <label class="label" for="ev-name-input">Event name</label>
+          <input class="input" id="ev-name-input" value="{{.Event.Name}}" maxlength="80" required>
+          <span class="field-hint">Saved when you press Enter or leave the field.</span>
+        </form>
+        <form id="ev-theme" class="field">
+          <label class="label" for="ev-theme-select">Default screen theme</label>
+          <div class="row is-gap-xs">
+            <select class="select" id="ev-theme-select" title="Saved as soon as you pick">
+              <option value="">Box default ({{.DefaultTheme}})</option>
+              {{range .Themes}}<option value="{{.}}"{{if eq . $.Event.Theme}} selected{{end}}>{{.}}</option>{{end}}
+            </select>
+          </div>
+          <span class="field-hint">Saved as soon as you pick. Each screen can still pick its own theme.</span>
+        </form>
+        <div class="field">
+          <span class="label">Venue map</span>
+          <div class="row is-gap-xs is-items-center">
+            {{if .Event.MapAsset}}<img src="/assets/{{.Event.MapAsset}}" alt="Current venue map" class="tp-map-thumb">{{else}}<span class="text-muted">No map yet</span>{{end}}
+            <label class="btn btn-sm">Upload map…<input type="file" id="ev-map" accept="image/*" hidden></label>
+            {{if .Event.MapAsset}}<button class="btn btn-sm btn-ghost" id="ev-map-clear">Remove</button>{{end}}
+          </div>
+          <span class="field-hint">Shown on event walk-in screens.</span>
+        </div>
+        <form id="ev-end" class="field" data-ends-at="{{.Event.EndsAt}}">
+          <label class="label" for="ev-end-input">Event ends</label>
+          <input class="input" id="ev-end-input" type="datetime-local">
+          <span class="field-hint">Saved when you leave the field. Venue local time. Screens and boxes are released 4 hours later (never while a timer runs). Leave empty for no end.</span>
+        </form>
+        <form id="ev-pw" class="field">
+          <label class="label" for="ev-pw-new">{{if .Event.HasSuperPW}}Change Event Technician Password{{else}}Set Event Technician Password{{end}}</label>
+          <div class="row is-gap-xs"><input class="input" id="ev-pw-new" type="password" minlength="6" autocomplete="new-password" required><button class="btn" type="submit">Save</button></div>
+          <span class="field-hint">Signs every other Event Technician session out.</span>
+        </form>
+      </div>
+    </section>
+
+    <section class="panel" id="ev-file" aria-labelledby="ev-file-h">
+      <div class="panel-header" id="ev-file-h">Event file</div>
+      <p class="field-hint">Download the whole event (rooms, running orders, messages, polls, screens, layouts and map) as one file. Importing a file makes a new event with new codes; you choose its password. Passwords and screen keys are never in the file.</p>
+      <div class="row is-gap-s is-wrap mt-s">
+        <a class="btn btn-sm" id="ev-export" href="/api/events/{{.Event.Code}}/export" download>Export event</a>
+        <label class="btn btn-sm">Import an event file…
+          <input type="file" id="ev-import" accept="application/json,.json" hidden>
+        </label>
+      </div>
+    </section>
+
+    <section class="panel is-danger" aria-labelledby="danger-h">
+      <div class="panel-header" id="danger-h">Danger zone</div>
+      <div class="cluster">
+        <div><strong>Delete this event</strong><div class="text-muted">Every room, session, poll and screen layout is deleted for good.</div></div>
+        <button class="btn btn-danger push" id="ev-delete">Delete this event…</button>
+      </div>
+    </section>
+    </div>
+  </div>
+{{if .Event.HasSuperPW}}
+<dialog class="modal modal-sm" id="phone-link" aria-labelledby="phone-link-h">
+  <div class="modal-header">
+    <h2 id="phone-link-h">Sign in on your phone</h2>
+    <button type="button" class="btn-close" aria-label="Close" data-close></button>
+  </div>
+  <p>Scan this with your phone's camera. It opens this dashboard on the phone, signed in as Event Technician, so you can check rooms and screens as you walk the venue.</p>
+  <img class="tp-phone-qr" id="phone-link-qr" alt="QR code that signs a phone in as Event Technician" width="320" height="320">
+  <p class="field-hint" id="phone-link-hint">Each code works once and expires after 2 minutes; a fresh one appears while this stays open.</p>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-secondary" data-close>Done</button>
+  </div>
+</dialog>
+{{end}}
+</main>
+<footer class="app-status">
+  <span class="connection" id="live-status" data-state="reconnecting" role="status">connecting…</span>
+  <span class="text-muted push">Ping <span class="mono" id="conn-ping">—</span></span>
+  <span class="text-muted tp-phone-only">Event ID <span class="mono">{{.Event.CodeFmt}}</span></span>
+</footer>
+<div class="toast-region" popover="manual" id="toast-region"></div>
+<script type="module" src="{{asset "/src/event.js"}}"></script>
+</body>
+</html>
+{{end}}
+
+{{define "denied"}}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}">
+<head>
+{{template "head" .}}
+</head>
+<body class="app tp-shell" data-page="denied">
+<header class="app-bar">
+  <a class="nav-brand tp-brand" href="/" title="Home"><img src="/img/timerpi.svg" alt="TimerPi"></a>
+</header>
+<aside class="app-rail" aria-hidden="true"></aside>
+<main class="app-main">
+  <div class="tp-page tp-narrow">
+    <div class="empty-state is-locked" role="status">
+      <svg class="icon empty-state-icon" aria-hidden="true"><use href="/ftl/dist/icons/xbmc.svg#icon-lock"/></svg>
+      <h1 class="empty-state-title">{{.Title}}</h1>
+      <p class="empty-state-hint">{{.Message}}</p>
+      <div class="cluster"><a class="btn btn-primary tp-btn-lg" href="/">Go to the home page</a></div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
+{{end}}
+
+{{- /* box — the box password page (GET /box, routes/box.go): first-time
+  setup, sign-in, or (signed in) change password / sign out. Box settings
+  need it; event passwords never unlock them. Driven by /src/event.js. */ -}}
+{{define "box"}}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{if .DefaultTheme}}{{.DefaultTheme}}{{else}}blue-future{{end}}">
+<head>
+{{template "head" .}}
+</head>
+<body class="app tp-shell" data-page="box" data-next="{{.Next}}">
+<header class="app-bar">
+  <a class="nav-brand tp-brand" href="/" title="Home"><img src="/img/timerpi.svg" alt="TimerPi"></a>
+</header>
+<aside class="app-rail" aria-hidden="true"></aside>
+<main class="app-main">
+  <div class="tp-page tp-narrow stack is-gap-m">
+    <h1 class="tp-hero-title">Box settings</h1>
+    {{if .Setup}}
+    <p>This box has no password yet. Choose one to protect the box settings: hostname, network, OSC and the default theme. Event passwords don't open these settings.</p>
+    <form class="panel stack is-gap-s" id="box-setup">
+      {{if .NeedCode}}
+      <div class="field">
+        <label class="label" for="box-code">Setup code</label>
+        <input class="input" type="text" id="box-code" autocomplete="off" required>
+        <span class="field-hint">This is a cloud server: the setup code is printed in the server log when it starts.</span>
+      </div>
+      {{end}}
+      <div class="field">
+        <label class="label" for="box-new">New box password</label>
+        <input class="input" type="password" id="box-new" autocomplete="new-password" minlength="{{.MinLen}}" required>
+      </div>
+      <div class="field">
+        <label class="label" for="box-new2">Type it again</label>
+        <input class="input" type="password" id="box-new2" autocomplete="new-password" minlength="{{.MinLen}}" required>
+        <span class="field-hint">At least {{.MinLen}} characters. Write it down: whoever looks after this box needs it.</span>
+      </div>
+      <p class="field-error" role="alert" hidden></p>
+      <button class="btn btn-primary" type="submit">Set box password</button>
+    </form>
+    {{else if .SignedIn}}
+    <div class="row is-gap-s is-wrap">
+      <a class="btn btn-primary" href="{{.Next}}">Open box settings</a>
+      <button class="btn" type="button" id="box-logout">Sign out</button>
+    </div>
+    <form class="panel stack is-gap-s" id="box-change">
+      <div class="panel-header">Change the box password</div>
+      <div class="field">
+        <label class="label" for="box-cur">Current password</label>
+        <input class="input" type="password" id="box-cur" autocomplete="current-password" required>
+      </div>
+      <div class="field">
+        <label class="label" for="box-new">New password</label>
+        <input class="input" type="password" id="box-new" autocomplete="new-password" minlength="{{.MinLen}}" required>
+      </div>
+      <div class="field">
+        <label class="label" for="box-new2">Type it again</label>
+        <input class="input" type="password" id="box-new2" autocomplete="new-password" minlength="{{.MinLen}}" required>
+      </div>
+      <p class="field-error" role="alert" hidden></p>
+      <button class="btn" type="submit">Change password</button>
+    </form>
+    {{else}}
+    <form class="panel stack is-gap-s" id="box-login">
+      <div class="field">
+        <label class="label" for="box-pw">Box password</label>
+        <input class="input" type="password" id="box-pw" autocomplete="current-password" required autofocus>
+      </div>
+      <p class="field-error" role="alert" hidden></p>
+      <button class="btn btn-primary" type="submit">Sign in</button>
+    </form>
+    {{end}}
+  </div>
+</main>
+<script type="module" src="{{asset "/src/event.js"}}"></script>
+</body>
+</html>
+{{end}}
