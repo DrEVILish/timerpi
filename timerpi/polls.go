@@ -682,15 +682,16 @@ func (d *DB) sameWordIDs(itemID int64, word string) ([]int64, error) {
 // decidedWordState is the moderator's decision on an earlier copy of the
 // word: approved wins over dismissed; ok=false when none was decided.
 func (d *DB) decidedWordState(itemID int64, word string) (string, bool) {
+	key := wordKey(word)
 	var rows []struct {
 		Question string `db:"question"`
 		State    string `db:"state"`
 	}
-	if err := d.Select(&rows, `SELECT question, state FROM polls WHERE parent = ? AND state IN (?, ?)`,
-		itemID, StateOpen, StateDismissed); err != nil {
+	if err := d.Select(&rows, `SELECT question, state FROM polls WHERE parent = ? AND LOWER(TRIM(question)) = ? AND state IN (?, ?)`,
+		itemID, key, StateOpen, StateDismissed); err != nil {
 		return "", false
 	}
-	key, found := wordKey(word), ""
+	found := ""
 	for _, r := range rows {
 		if wordKey(r.Question) != key {
 			continue
@@ -736,7 +737,7 @@ func (d *DB) itemView(p Poll, moderator bool) PollView {
 			v.Counts = nil
 		}
 	default:
-		v.Children = d.childViews(p, moderator)
+		v.Children, v.Total = d.childViews(p, moderator)
 		for _, c := range v.Children {
 			if c.State == StateHidden {
 				v.Pending++
@@ -746,16 +747,6 @@ func (d *DB) itemView(p Poll, moderator bool) PollView {
 				v.Spotlight = &cc
 			}
 		}
-		var total int64
-		if moderator {
-			_ = d.Get(&total, `SELECT COUNT(*) FROM polls WHERE parent = ?`, p.ID)
-		} else {
-			// Phones and screens count what they can see: pending and
-			// dismissed entries must not show up in the number either
-			// (BUGLOG RS12).
-			_ = d.Get(&total, `SELECT COUNT(*) FROM polls WHERE parent = ? AND state IN (?, ?)`, p.ID, StateOpen, StateAnswered)
-		}
-		v.Total = total
 		if !moderator {
 			_ = d.Select(&v.Waiting, `SELECT id FROM polls WHERE parent = ? AND state = ?`, p.ID, StateHidden)
 		}
@@ -763,9 +754,10 @@ func (d *DB) itemView(p Poll, moderator bool) PollView {
 	return v
 }
 
-// childViews lists an item's entries. Public views carry approved and
-// answered entries only; word clouds aggregate identical words.
-func (d *DB) childViews(p Poll, moderator bool) []PollView {
+// childViews lists an item's entries and returns the matching row count.
+// Public views carry approved and answered entries only; word clouds
+// aggregate identical words.
+func (d *DB) childViews(p Poll, moderator bool) ([]PollView, int64) {
 	var rows []struct {
 		ID       int64  `db:"id"`
 		Question string `db:"question"`
@@ -773,9 +765,20 @@ func (d *DB) childViews(p Poll, moderator bool) []PollView {
 		Ts       int64  `db:"ts"`
 		Upvotes  int64  `db:"n"`
 	}
-	_ = d.Select(&rows, `SELECT p.id, p.question, p.state, p.ts, COUNT(v.id) n
-		FROM polls p LEFT JOIN votes v ON v.poll_id = p.id
-		WHERE p.parent = ? GROUP BY p.id ORDER BY p.id`, p.ID)
+	switch {
+	case p.Kind == KindWordCloud && !moderator:
+		_ = d.Select(&rows, `SELECT id, question, state, ts, 0 n FROM polls WHERE parent = ? AND state = ? ORDER BY id`, p.ID, StateOpen)
+	case p.Kind == KindWordCloud:
+		_ = d.Select(&rows, `SELECT id, question, state, ts, 0 n FROM polls WHERE parent = ? ORDER BY id`, p.ID)
+	case !moderator:
+		_ = d.Select(&rows, `SELECT p.id, p.question, p.state, p.ts, COUNT(v.id) n
+			FROM polls p LEFT JOIN votes v ON v.poll_id = p.id
+			WHERE p.parent = ? AND p.state IN (?, ?) GROUP BY p.id ORDER BY p.id`, p.ID, StateOpen, StateAnswered)
+	default:
+		_ = d.Select(&rows, `SELECT p.id, p.question, p.state, p.ts, COUNT(v.id) n
+			FROM polls p LEFT JOIN votes v ON v.poll_id = p.id
+			WHERE p.parent = ? GROUP BY p.id ORDER BY p.id`, p.ID)
+	}
 	out := []PollView{}
 	if p.Kind == KindWordCloud {
 		type agg struct {
@@ -785,9 +788,6 @@ func (d *DB) childViews(p Poll, moderator bool) []PollView {
 		words := map[string]*agg{}
 		var order []string
 		for _, r := range rows {
-			if !moderator && r.State != StateOpen {
-				continue
-			}
 			key := wordKey(r.Question) + "|" + r.State
 			if a, ok := words[key]; ok {
 				a.n++
@@ -803,12 +803,6 @@ func (d *DB) childViews(p Poll, moderator bool) []PollView {
 		}
 	} else {
 		for _, r := range rows {
-			if !moderator && r.State != StateOpen && r.State != StateAnswered {
-				continue
-			}
-			if r.State == StateDismissed && !moderator {
-				continue
-			}
 			out = append(out, PollView{ID: r.ID, Kind: "entry", Question: r.Question, State: r.State, Upvotes: r.Upvotes})
 		}
 	}
@@ -822,7 +816,7 @@ func (d *DB) childViews(p Poll, moderator bool) []PollView {
 	slices.SortStableFunc(out, func(a, b PollView) int {
 		return cmp.Or(answered(a)-answered(b), cmp.Compare(b.Upvotes, a.Upvotes))
 	})
-	return out
+	return out, int64(len(rows))
 }
 
 // OnAirNow returns what is showing on each target in the room. It is

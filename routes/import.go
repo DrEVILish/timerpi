@@ -88,9 +88,12 @@ func (d *Deps) apiImport(c *gin.Context) {
 	}
 
 	// Parse: explicit kind wins, else the filename extension (+sniff).
-	cues, perr := importdocs.ParseFilename(data, fh.Filename)
+	var cues []timerpi.Cue
+	var perr error
 	if kind != "" && kind != "auto" {
 		cues, perr = importdocs.Parse(data, kind)
+	} else {
+		cues, perr = importdocs.ParseFilename(data, fh.Filename)
 	}
 	if len(cues) == 0 && perr == nil {
 		perr = errors.New("importdocs: empty document — nothing importable")

@@ -247,6 +247,8 @@ func (d *DB) migrate() error {
 	);`,
 		// Entries are read by parent on every on-air recompute (BUGLOG RS28).
 		`CREATE INDEX IF NOT EXISTS idx_polls_parent ON polls(parent)`,
+		`CREATE INDEX IF NOT EXISTS idx_polls_parent_state ON polls(parent, state)`,
+		`CREATE INDEX IF NOT EXISTS idx_polls_parent_word ON polls(parent, LOWER(TRIM(question)), state)`,
 		`CREATE INDEX IF NOT EXISTS idx_polls_show ON polls (show_id, updated);`,
 		`CREATE TABLE IF NOT EXISTS votes (
 		id      INTEGER PRIMARY KEY AUTOINCREMENT,
