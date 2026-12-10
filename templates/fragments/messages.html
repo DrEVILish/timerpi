@@ -27,7 +27,7 @@
     {{if .Messages}}
     {{- /* History scrolls in a capped ftl .scroll, so the On air column
          stays short. */}}
-    <ul class="list scroll" style="--scroll-max: 12rem">
+    <ul class="list scroll" style="--scroll-max: 8.5rem">
       {{range .Messages}}
       <li class="list-item{{if .IsShown}} is-active{{end}}">
         <span class="list-item-title">{{.Text}}</span>

@@ -132,6 +132,13 @@
 .tp-now > .stack { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "clock title title" "clock meter meter" "clock adjust rate"; column-gap: var(--space-l, 1.5rem); row-gap: var(--space-xs, .5rem); align-items: center; }
 .tp-now > .stack > :first-child { grid-area: title; min-width: 0; }
 .tp-now > .stack > :first-child > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-now > .stack > :first-child > .tp-cue-label {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .tp-now > .stack > #tp-clock { grid-area: clock; }
 .tp-now > .stack > .tp-progress { grid-area: meter; }
 .tp-now > .stack > .tp-adjust-row { grid-area: adjust; }
@@ -145,6 +152,7 @@
 
 .tp-bar-left { display: none; }
 .tp-bar-main, .tp-bar-talk { display: contents; }
+.tp-transport-bar .tp-bar-sep { align-self: center; block-size: 1.75rem; margin-inline: var(--space-2xs, .25rem); }
 /* Transport: ftl buttons with borders (touch screens get no hover, so the
    edge is what shows a button). GO is 25% taller than its neighbours. */
 .tp-transport-bar { --tp-tbtn: 2.75rem; justify-content: flex-start; }
@@ -170,6 +178,7 @@
     gap: var(--space-xs, .5rem); padding-block: var(--space-xs, .5rem);
   }
   .tp-transport-bar .tp-bar-talk { display: flex; order: -1; align-items: center; gap: var(--space-xs, .5rem); }
+  .tp-transport-bar .tp-bar-sep { display: none; }
   .tp-transport-bar .tp-bar-main { display: grid; grid-template-columns: var(--tp-tbtn) minmax(0, 1fr) var(--tp-tbtn) var(--tp-tbtn); gap: var(--space-xs, .5rem); }
   .tp-transport-bar .tp-bar-left { display: block; flex: 1 1 auto; min-inline-size: 0; --countdown-size: 1.7rem; font-size: var(--countdown-size); line-height: 1; white-space: nowrap; }
   .tp-transport-bar [data-cmd="go"] { block-size: var(--tp-tbtn); min-inline-size: 0; font-size: 1.2rem; }

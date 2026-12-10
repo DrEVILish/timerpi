@@ -122,7 +122,7 @@
       <div class="row is-items-center is-gap-s is-wrap">
         <h2 id="live-h" class="tp-section-title">Rooms</h2>
         <div class="cluster push">
-          {{if .Event.HasSuperPW}}<button class="btn" type="button" id="phone-link-btn" title="Show a QR code that signs your phone in to this dashboard">Sign in on your phone</button>{{end}}
+          {{if .Event.HasSuperPW}}<button class="btn" type="button" id="phone-link-btn" title="Show a QR code that signs your phone in to this dashboard">Sign in on your phone</button><span class="vr" aria-hidden="true"></span>{{end}}
           <button class="btn btn-danger" data-verb-all="blank" title="Blank every screen in every room">Blackout all</button>
           <button class="btn" data-verb-all="unblank" title="Bring every room's screens back">Restore all</button>
         </div>

@@ -398,6 +398,10 @@ body.app > .app-status > * { min-width: 0; }
 body.app > .app-bar > .nav-brand { order: 0; flex: none; font-size: inherit; }
 body.app > .app-bar > .nav { flex: 0 1 auto; min-width: 0; }
 .tp-phone-only { display: none; }
+/* Tablets: keep the app bar on a single row by compacting secondary labels. */
+@media (max-width: 1150px) {
+  body.app > .app-bar .tp-wide-only { display: none !important; }
+}
 @media (max-width: 600px) {
   .tp-wide-only { display: none !important; } /* utility: beats .app-bar .nav-item */
   .tp-phone-only { display: revert !important; }
