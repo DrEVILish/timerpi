@@ -16,16 +16,24 @@ import (
 // fillBundleExtras loads the §11.9 sections of a v2 export. Export ids are
 // the bundle's LIST POSITIONS (1..N, parents before children — the order
 // bundlePolls emits), so the importer can re-key without any id table.
-func (d *Deps) fillBundleExtras(id int64, sf *showFile) {
-	sf.Polls, sf.Votes = d.bundlePolls(id)
-	bs, boardX, screens, presets := d.exportRoomLayout(id)
+func (d *Deps) fillBundleExtras(id int64, sf *showFile) error {
+	var err error
+	if sf.Polls, sf.Votes, err = d.bundlePolls(id); err != nil {
+		return err
+	}
+	bs, boardX, screens, presets, err := d.exportRoomLayout(id)
+	if err != nil {
+		return err
+	}
 	for _, b := range bs {
 		sf.Boards = append(sf.Boards, showFileBoard{ID: boardX[b.ID], Name: b.Name, Layout: json.RawMessage(b.LayoutJSON())})
 	}
 	for _, r := range screens {
 		sf.Screens = append(sf.Screens, showFileScreen{Name: r.Name, Theme: r.Theme, Room: r.Room, BoardID: boardX[r.BoardID]})
 	}
-	sf.Presets = presets
+	for _, p := range presets {
+		sf.Presets = append(sf.Presets, showFilePreset{Name: p.Name, Data: remapPresetBoards(p.Data, boardX)})
+	}
 	// The event's venue map rides along (STATUS C10: no more zone maps).
 	if sh, serr := d.Store.GetShow(id); serr == nil {
 		if ev, eerr := d.Store.GetEvent(sh.EventID); eerr == nil && ev.MapAsset > 0 {
@@ -37,36 +45,44 @@ func (d *Deps) fillBundleExtras(id int64, sf *showFile) {
 			}
 		}
 	}
+	return nil
 }
 
 // exportRoomLayout lists the event's boards (boardX: live id → export id
 // 1..N) plus one room's screens and presets, for the show file and the
 // event copy.
-func (d *Deps) exportRoomLayout(id int64) (bs []boards.Board, boardX map[int64]int64, screens []timerpi.Screen, presets []showFilePreset) {
+func (d *Deps) exportRoomLayout(id int64) (bs []boards.Board, boardX map[int64]int64, screens []timerpi.Screen, presets []showFilePreset, err error) {
 	boardX = map[int64]int64{}
-	if list, err := boards.ListBoards(d.Store.DB, id); err == nil {
-		bs = list
-		for i, b := range list {
-			boardX[b.ID] = int64(i + 1)
-		}
+	list, err := boards.ListBoards(d.Store.DB, id)
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("boards: %w", err)
 	}
-	screens, _ = d.Store.ListScreens(id)
-	if ps, err := d.Store.ListPresets(id); err == nil {
-		for _, p := range ps {
-			presets = append(presets, showFilePreset{Name: p.Name, Data: json.RawMessage(p.Data)})
-		}
+	bs = list
+	for i, b := range list {
+		boardX[b.ID] = int64(i + 1)
 	}
-	return bs, boardX, screens, presets
+	screens, err = d.Store.ListScreens(id)
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("screens: %w", err)
+	}
+	ps, err := d.Store.ListPresets(id)
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("presets: %w", err)
+	}
+	for _, p := range ps {
+		presets = append(presets, showFilePreset{Name: p.Name, Data: json.RawMessage(p.Data)})
+	}
+	return bs, boardX, screens, presets, nil
 }
 
 // bundlePolls exports a room's interactions and votes. Export ids are the
 // list positions (1..N, parents before children), so an importer re-keys
 // without an id table. ListPolls order is updated-relative and would
 // interleave them, hence two passes.
-func (d *Deps) bundlePolls(id int64) (out []showFilePoll, votes []showFileVote) {
+func (d *Deps) bundlePolls(id int64) (out []showFilePoll, votes []showFileVote, err error) {
 	polls, err := d.Store.ListPolls(id)
 	if err != nil {
-		return nil, nil
+		return nil, nil, fmt.Errorf("polls: %w", err)
 	}
 	pollX := map[int64]int64{} // live poll id → export id
 	for _, kids := range []bool{false, true} {
@@ -85,16 +101,55 @@ func (d *Deps) bundlePolls(id int64) (out []showFilePoll, votes []showFileVote) 
 				ID: pollX[p.ID], Kind: p.Kind, Question: p.Question,
 				Options: p.Options, Correct: p.Correct, State: p.State,
 				Parent: pollX[p.Parent], Author: p.Author, Ts: p.Ts,
-				ToAudience: p.ToAudience, ToPresenter: p.ToPresenter, Spot: pollX[p.Spot], AutoApprove: p.AutoApprove,
+				ToAudience: p.ToAudience, ToPresenter: p.ToPresenter, Spot: pollX[p.Spot], AutoApprove: p.AutoApprove, Round: p.Round,
 			})
-			if vs, verr := d.Store.ListVotes(p.ID); verr == nil {
-				for _, v := range vs {
-					votes = append(votes, showFileVote{PollID: pollX[p.ID], Peer: v.Peer, Choice: v.Choice, Ts: v.Ts})
-				}
+			vs, verr := d.Store.ListVotes(p.ID)
+			if verr != nil {
+				return nil, nil, fmt.Errorf("votes: %w", verr)
+			}
+			for _, v := range vs {
+				votes = append(votes, showFileVote{PollID: pollX[p.ID], Peer: v.Peer, Choice: v.Choice, Ts: v.Ts})
 			}
 		}
 	}
-	return out, votes
+	return out, votes, nil
+}
+
+// remapPresetBoards rewrites screens[].boardId inside a preset JSON document
+// through boardX (preserving every other field untouched).
+func remapPresetBoards(raw json.RawMessage, boardX map[int64]int64) json.RawMessage {
+	if len(raw) == 0 || len(boardX) == 0 {
+		return raw
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return raw
+	}
+	screens, ok := doc["screens"].([]any)
+	if !ok {
+		return raw
+	}
+	changed := false
+	for _, item := range screens {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if f, ok := m["boardId"].(float64); ok && f > 0 {
+			if mapped := boardX[int64(f)]; mapped != 0 {
+				m["boardId"] = mapped
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return raw
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // roomContent is what a show file or an event copy restores into a room.
@@ -158,7 +213,8 @@ func (d *Deps) restoreRoom(id int64, rc roomContent, boardX map[int64]int64) err
 	}
 	for _, p := range rc.Presets {
 		if len(p.Data) > 0 && string(p.Data) != "null" {
-			if _, err := d.Store.SavePreset(id, p.Name, string(p.Data)); err != nil {
+			data := remapPresetBoards(p.Data, boardX)
+			if _, err := d.Store.SavePreset(id, p.Name, string(data)); err != nil {
 				return fmt.Errorf("preset: %w", err)
 			}
 		}

@@ -83,11 +83,12 @@ type showFilePoll struct {
 	Parent   int64  `json:"parent"` // export-local
 	Author   string `json:"author,omitempty"`
 	Ts       int64  `json:"ts,omitempty"`
-	// Push targets, Q&A spotlight (export-local child id) and auto-approve.
+	// Push targets, Q&A spotlight (export-local child id), auto-approve and round.
 	ToAudience  bool  `json:"toAudience,omitempty"`
 	ToPresenter bool  `json:"toPresenter,omitempty"`
 	Spot        int64 `json:"spot,omitempty"`
 	AutoApprove bool  `json:"autoApprove,omitempty"`
+	Round       int64 `json:"round,omitempty"`
 }
 
 // showFileVote — one vote row keyed by poll export id (§11.9).
@@ -196,7 +197,10 @@ func (d *Deps) apiShowFile(c *gin.Context) {
 		Schedule:        sched,
 		Version:         appVersion(),
 	}
-	d.fillBundleExtras(id, &sf)
+	if err := d.fillBundleExtras(id, &sf); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"ok": false, "error": err.Error()})
+		return
+	}
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`,
 		exportName(show.Title)+".timerpi.json"))
 	c.JSON(http.StatusOK, sf)
@@ -362,7 +366,7 @@ func (d *Deps) restoreBundlePolls(showID int64, polls []showFilePoll, votes []sh
 			ShowID: showID, Kind: p.Kind, Question: p.Question,
 			Options: p.Options, Correct: p.Correct, State: p.State,
 			Parent: parent, Author: p.Author, Ts: p.Ts,
-			ToAudience: p.ToAudience, ToPresenter: p.ToPresenter, AutoApprove: p.AutoApprove,
+			ToAudience: p.ToAudience, ToPresenter: p.ToPresenter, AutoApprove: p.AutoApprove, Round: p.Round,
 		})
 		if cerr != nil {
 			return fmt.Errorf("interaction: %w", cerr)

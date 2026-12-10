@@ -60,9 +60,13 @@ func (d *Deps) apiImport(c *gin.Context) {
 		return
 	}
 	kind := c.PostForm("kind") // "" = auto = sniff
-	mode := c.DefaultPostForm("mode", c.DefaultQuery("mode", "replace"))
-	if mode != "append" {
-		mode = "replace" // safe default: full re-import is the main flow
+	mode := strings.TrimSpace(c.DefaultPostForm("mode", c.Query("mode")))
+	if mode == "" {
+		mode = "replace" // safe default when omitted
+	} else if mode != "append" && mode != "replace" {
+		c.Data(http.StatusBadRequest, "text/html; charset=utf-8",
+			[]byte(`<div class="alert alert-error">`+html.EscapeString(fmt.Sprintf("unknown import mode %q — use append or replace", mode))+`</div>`))
+		return
 	}
 
 	f, oerr := fh.Open()

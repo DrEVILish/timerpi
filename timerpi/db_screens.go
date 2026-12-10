@@ -327,10 +327,13 @@ func (d *DB) SpendNonce(nonce string, expires, now int64) (bool, error) {
 	return n == 1, nil
 }
 
-// SetWaitingIP records the client address a waiting screen polls from.
-func (d *DB) SetWaitingIP(name, host, ip string) error {
+// SetWaitingIP records the client address a waiting screen polls from,
+// only when the row has no token or the caller presents the matching token.
+func (d *DB) SetWaitingIP(name, host, token, ip string) error {
 	name, host = SanitizeScreenName(name), ClipUTF8(strings.TrimSpace(host), 80)
-	_, err := d.Exec(`UPDATE waiting_screens SET ip = ? WHERE name = ? AND host = ?`, ClipUTF8(ip, 64), name, host)
+	token = ClipUTF8(strings.TrimSpace(token), 64)
+	_, err := d.Exec(`UPDATE waiting_screens SET ip = ? WHERE name = ? AND host = ? AND (token = '' OR token = ?)`,
+		ClipUTF8(ip, 64), name, host, token)
 	return err
 }
 

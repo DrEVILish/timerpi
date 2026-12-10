@@ -573,6 +573,12 @@ func (d *Deps) venueGate() gin.HandlerFunc {
 		l := d.linkFor(ev.ID)
 		switch kind {
 		case "audience-read":
+			if l != nil {
+				if peer, ok := d.knownAudiencePeer(c); ok {
+					d.tunnelHTTP(c, l, "", peer)
+					return
+				}
+			}
 			id := d.audienceRoomID(c)
 			if id == 0 {
 				c.Next()

@@ -121,20 +121,30 @@ func (d *Deps) ExportEvent(eventID int64) ([]byte, error) {
 		if rt, _, rerr := d.Store.LoadRuntime(r.ID); rerr == nil {
 			room.Runtime = rt
 		}
-		room.Polls, room.Votes = d.bundlePolls(r.ID)
-		bs, bx, screens, presets := d.exportRoomLayout(r.ID)
+		if room.Polls, room.Votes, err = d.bundlePolls(r.ID); err != nil {
+			return nil, err
+		}
+		bs, bx, screens, presets, err := d.exportRoomLayout(r.ID)
+		if err != nil {
+			return nil, err
+		}
 		if i == 0 { // boards belong to the event: one list, keyed once
 			boardX = bx
 			for _, bd := range bs {
 				b.Boards = append(b.Boards, eventBundleBoard{ID: boardX[bd.ID], Room: roomCode[bd.ShowID], Name: bd.Name, Layout: json.RawMessage(bd.LayoutJSON())})
 			}
 		}
-		keys, _ := d.Store.ScreenKeys(r.ID)
+		keys, err := d.Store.ScreenKeys(r.ID)
+		if err != nil {
+			return nil, err
+		}
 		for _, s := range screens {
 			room.Screens = append(room.Screens, eventBundleScreen{Name: s.Name, Theme: s.Theme, Room: s.Room, BoardID: boardX[s.BoardID],
 				Kind: s.Kind, Rotation: s.Rotation, Template: s.Template, Key: keys[s.Name]})
 		}
-		room.Presets = presets
+		for _, p := range presets {
+			room.Presets = append(room.Presets, showFilePreset{Name: p.Name, Data: remapPresetBoards(p.Data, boardX)})
+		}
 		b.Rooms = append(b.Rooms, room)
 	}
 	return json.Marshal(b)

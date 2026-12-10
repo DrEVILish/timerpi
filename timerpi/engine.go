@@ -501,15 +501,19 @@ func (e *Engine) runMutation(mut func() error) error {
 		}
 	}
 	e.mu.Lock()
+	prev := e.rt
 	if err := mut(); err != nil {
+		e.rt = prev
 		e.mu.Unlock()
 		return err
 	}
 	snap, err := e.commitLocked()
-	e.mu.Unlock()
 	if err != nil {
+		e.rt = prev
+		e.mu.Unlock()
 		return err
 	}
+	e.mu.Unlock()
 	e.notify(snap)
 	return nil
 }

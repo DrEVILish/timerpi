@@ -26,8 +26,19 @@ type windowCount struct {
 func (l *windowLimiter) allow(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.m == nil || len(l.m) > l.bound {
+	if l.m == nil {
 		l.m = map[string]windowCount{}
+	} else if len(l.m) >= l.bound {
+		for k, v := range l.m {
+			if now.Sub(v.start) > l.window {
+				delete(l.m, k)
+			}
+		}
+		if len(l.m) >= l.bound {
+			if _, exists := l.m[key]; !exists {
+				return false
+			}
+		}
 	}
 	w := l.m[key]
 	if now.Sub(w.start) > l.window {

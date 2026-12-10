@@ -788,20 +788,6 @@ func CreateBoard(db Store, showID int64, name, layoutRaw string) (Board, error) 
 	return GetBoard(db, showID, id)
 }
 
-// EnsureDefaultBoard returns the show's default board (first by id),
-// creating a factory "Main" board when the show has none. The board view
-// renders this when ?board= is absent.
-func EnsureDefaultBoard(db *sqlx.DB, showID int64) (Board, error) {
-	boards, err := ListBoards(db, showID)
-	if err != nil {
-		return Board{}, err
-	}
-	if len(boards) > 0 {
-		return boards[0], nil
-	}
-	return CreateBoard(db, showID, "Main", "")
-}
-
 // RenameBoard updates the board name (non-empty, capped).
 func RenameBoard(db *sqlx.DB, showID, bid int64, name string) (Board, error) {
 	return UpdateBoard(db, showID, bid, &name, nil)

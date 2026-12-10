@@ -139,24 +139,19 @@ func TestLayoutShapes(t *testing.T) {
 	}
 }
 
-// Persistence round-trip: default seeding, rename, layout store, delete.
+// Persistence round-trip: create, rename, layout store, delete.
 func TestBoardPersistence(t *testing.T) {
 	db := memDB(t)
 
-	def, err := boards.EnsureDefaultBoard(db, 1)
+	def, err := boards.CreateBoard(db, 1, "Main", "")
 	if err != nil {
-		t.Fatalf("ensure default: %v", err)
+		t.Fatalf("create main: %v", err)
 	}
 	if def.Name != "Main" {
-		t.Errorf("default name = %q (want Main)", def.Name)
+		t.Errorf("board name = %q (want Main)", def.Name)
 	}
 	if len(def.Parsed().Widgets) == 0 {
-		t.Error("default board has no widgets")
-	}
-	// Second ensure returns the SAME board (no duplicates).
-	again, err := boards.EnsureDefaultBoard(db, 1)
-	if err != nil || again.ID != def.ID {
-		t.Fatalf("ensure idempotent: %v %+v", err, again)
+		t.Error("board has no widgets")
 	}
 
 	created, err := boards.CreateBoard(db, 1, "Lobby", "")

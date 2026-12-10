@@ -82,7 +82,7 @@ func (d *Deps) apiWaitingRegister(c *gin.Context) {
 		return
 	}
 	_ = d.Store.SetWaitingHandheld(body.Name, body.Host, body.Handheld)
-	_ = d.Store.SetWaitingIP(body.Name, body.Host, c.ClientIP())
+	_ = d.Store.SetWaitingIP(body.Name, body.Host, body.Token, c.ClientIP())
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -102,7 +102,7 @@ func (d *Deps) apiWaitingMine(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"ok": false, "error": err.Error()})
 		return
 	}
-	_ = d.Store.SetWaitingIP(c.Query("name"), c.Query("host"), c.ClientIP())
+	_ = d.Store.SetWaitingIP(c.Query("name"), c.Query("host"), c.Query("token"), c.ClientIP())
 	// The captured screen's key travels with the hop (BUGLOG RW9): only
 	// keyed screens receive operator content.
 	key := ""

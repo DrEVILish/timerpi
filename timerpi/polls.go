@@ -272,10 +272,10 @@ func (d *DB) CreatePoll(p Poll) (Poll, error) {
 func (d *DB) insertPoll(p Poll) (Poll, error) {
 	defer d.airDirty(p.ShowID)
 	res, err := d.Exec(`INSERT INTO polls (show_id, kind, question, options, correct, state, parent, author, ts, updated,
-		to_audience, to_presenter, spot, auto_approve)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		to_audience, to_presenter, spot, auto_approve, round)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ShowID, p.Kind, p.Question, p.Options, p.Correct, p.State, p.Parent, p.Author, p.Ts, p.Updated,
-		b2i(p.ToAudience), b2i(p.ToPresenter), p.Spot, b2i(p.AutoApprove))
+		b2i(p.ToAudience), b2i(p.ToPresenter), p.Spot, b2i(p.AutoApprove), p.Round)
 	if err != nil {
 		return Poll{}, fmt.Errorf("timerpi: create poll: %w", err)
 	}
@@ -582,14 +582,19 @@ func (d *DB) Vote(showID, pollID int64, peer, choice string) error {
 	if strings.TrimSpace(peer) == "" {
 		return fmt.Errorf("timerpi: vote needs a device id")
 	}
-	p, err := d.GetPoll(showID, pollID)
+	tx, err := d.Beginx()
 	if err != nil {
-		return err
+		return fmt.Errorf("timerpi: vote: %w", err)
+	}
+	defer tx.Rollback()
+	var p Poll
+	if err := tx.Get(&p, `SELECT `+pollCols+` FROM polls WHERE show_id = ? AND id = ?`, showID, pollID); err != nil {
+		return fmt.Errorf("timerpi: get poll: %w", err)
 	}
 	if p.Parent > 0 {
-		parent, err := d.GetPoll(showID, p.Parent)
-		if err != nil {
-			return err
+		var parent Poll
+		if err := tx.Get(&parent, `SELECT `+pollCols+` FROM polls WHERE show_id = ? AND id = ?`, showID, p.Parent); err != nil {
+			return fmt.Errorf("timerpi: get poll: %w", err)
 		}
 		if !parent.ToAudience || parent.State != StateOpen {
 			return fmt.Errorf("timerpi: voting is not open")
@@ -610,24 +615,30 @@ func (d *DB) Vote(showID, pollID int64, peer, choice string) error {
 			return fmt.Errorf("timerpi: choice out of range")
 		}
 	}
-	if _, err := d.Exec(`INSERT INTO votes (poll_id, peer, choice, ts) VALUES (?, ?, ?, ?)
+	if _, err := tx.Exec(`INSERT INTO votes (poll_id, peer, choice, ts) VALUES (?, ?, ?, ?)
 		ON CONFLICT (poll_id, peer) DO UPDATE SET choice = excluded.choice, ts = excluded.ts`,
 		pollID, peer, choice, nowMS()); err != nil {
 		return fmt.Errorf("timerpi: vote: %w", err)
 	}
-	return nil
+	return tx.Commit()
 }
 
 // Submit records an audience contribution to an item that is open on the
 // audience target and takes submissions. It lands pending unless the item
 // auto-approves.
 func (d *DB) Submit(showID, itemID int64, text, peer string) (Poll, error) {
+	defer d.airDirty(showID)
 	if peer == "" {
 		return Poll{}, fmt.Errorf("timerpi: submit needs a device id")
 	}
-	item, err := d.GetPoll(showID, itemID)
+	tx, err := d.Beginx()
 	if err != nil {
-		return Poll{}, err
+		return Poll{}, fmt.Errorf("timerpi: submit: %w", err)
+	}
+	defer tx.Rollback()
+	var item Poll
+	if err := tx.Get(&item, `SELECT `+pollCols+` FROM polls WHERE show_id = ? AND id = ?`, showID, itemID); err != nil {
+		return Poll{}, fmt.Errorf("timerpi: get poll: %w", err)
 	}
 	if item.Parent != 0 || !takesSubmissions(item.Kind) || !item.ToAudience || item.State != StateOpen {
 		return Poll{}, fmt.Errorf("timerpi: this item is not taking submissions")
@@ -648,13 +659,45 @@ func (d *DB) Submit(showID, itemID int64, text, peer string) (Poll, error) {
 	if item.Kind == KindWordCloud {
 		// A word the moderator already approved (or dismissed) keeps that
 		// decision for every later copy (BUGLOG RW19).
-		if st, ok := d.decidedWordState(itemID, text); ok {
-			state = st
+		key := wordKey(text)
+		var rows []struct {
+			Question string `db:"question"`
+			State    string `db:"state"`
+		}
+		if err := tx.Select(&rows, `SELECT question, state FROM polls WHERE parent = ? AND LOWER(TRIM(question)) = ? AND state IN (?, ?)`,
+			itemID, key, StateOpen, StateDismissed); err == nil {
+			found := ""
+			for _, r := range rows {
+				if wordKey(r.Question) != key {
+					continue
+				}
+				if r.State == StateOpen {
+					found = StateOpen
+					break
+				}
+				found = r.State
+			}
+			if found != "" {
+				state = found
+			}
 		}
 	}
 	now := nowMS()
-	return d.insertPoll(Poll{ShowID: showID, Kind: "submission", Question: text, Options: "[]", Correct: -1,
-		State: state, Parent: itemID, Author: peer, Ts: now, Updated: now})
+	p := Poll{ShowID: showID, Kind: "submission", Question: text, Options: "[]", Correct: -1,
+		State: state, Parent: itemID, Author: peer, Ts: now, Updated: now}
+	res, err := tx.Exec(`INSERT INTO polls (show_id, kind, question, options, correct, state, parent, author, ts, updated,
+		to_audience, to_presenter, spot, auto_approve, round)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ShowID, p.Kind, p.Question, p.Options, p.Correct, p.State, p.Parent, p.Author, p.Ts, p.Updated,
+		b2i(p.ToAudience), b2i(p.ToPresenter), p.Spot, b2i(p.AutoApprove), p.Round)
+	if err != nil {
+		return Poll{}, fmt.Errorf("timerpi: create poll: %w", err)
+	}
+	p.ID, _ = res.LastInsertId()
+	if err := tx.Commit(); err != nil {
+		return Poll{}, fmt.Errorf("timerpi: submit: %w", err)
+	}
+	return p, nil
 }
 
 // wordKey is how word-cloud words are matched and grouped.
@@ -662,14 +705,14 @@ func wordKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 // sameWordIDs lists the item's submissions equal to word (wordKey).
 func (d *DB) sameWordIDs(itemID int64, word string) ([]int64, error) {
+	key := wordKey(word)
 	var rows []struct {
 		ID       int64  `db:"id"`
 		Question string `db:"question"`
 	}
-	if err := d.Select(&rows, `SELECT id, question FROM polls WHERE parent = ?`, itemID); err != nil {
+	if err := d.Select(&rows, `SELECT id, question FROM polls WHERE parent = ? AND LOWER(TRIM(question)) = ?`, itemID, key); err != nil {
 		return nil, err
 	}
-	key := wordKey(word)
 	var ids []int64
 	for _, r := range rows {
 		if wordKey(r.Question) == key {
@@ -677,31 +720,6 @@ func (d *DB) sameWordIDs(itemID int64, word string) ([]int64, error) {
 		}
 	}
 	return ids, nil
-}
-
-// decidedWordState is the moderator's decision on an earlier copy of the
-// word: approved wins over dismissed; ok=false when none was decided.
-func (d *DB) decidedWordState(itemID int64, word string) (string, bool) {
-	key := wordKey(word)
-	var rows []struct {
-		Question string `db:"question"`
-		State    string `db:"state"`
-	}
-	if err := d.Select(&rows, `SELECT question, state FROM polls WHERE parent = ? AND LOWER(TRIM(question)) = ? AND state IN (?, ?)`,
-		itemID, key, StateOpen, StateDismissed); err != nil {
-		return "", false
-	}
-	found := ""
-	for _, r := range rows {
-		if wordKey(r.Question) != key {
-			continue
-		}
-		if r.State == StateOpen {
-			return StateOpen, true
-		}
-		found = r.State
-	}
-	return found, found != ""
 }
 
 // ---------------------------------------------------------------------------

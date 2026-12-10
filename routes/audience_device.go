@@ -99,8 +99,19 @@ type throttle struct {
 func (t *throttle) take(key string, now int64) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.last == nil || len(t.last) > t.max {
+	if t.last == nil {
 		t.last = map[string]int64{}
+	} else if len(t.last) >= t.max {
+		for k, ts := range t.last {
+			if now-ts >= t.window {
+				delete(t.last, k)
+			}
+		}
+		if len(t.last) >= t.max {
+			if _, exists := t.last[key]; !exists {
+				return false
+			}
+		}
 	}
 	if now-t.last[key] < t.window {
 		return false
